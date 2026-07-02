@@ -1,0 +1,64 @@
+import React from 'react';
+import { View, StyleSheet } from 'react-native';
+import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
+
+import { POWERUP_CONFIG, POWERUP_DEFS } from '../constants/powerups';
+import type { PowerUpData } from '../game/types';
+
+interface PowerUpViewProps {
+  index: number;
+  powerups: SharedValue<PowerUpData[]>;
+}
+
+/**
+ * One pooled power-up orb. Colour encodes the type (cyan = shield, gold =
+ * magnet, violet = slow-mo); the active effect is spelled out in the HUD.
+ */
+function PowerUpViewComponent({ index, powerups }: PowerUpViewProps): React.ReactElement {
+  const style = useAnimatedStyle(() => {
+    const p = powerups.value[index];
+    const r = POWERUP_CONFIG.RADIUS;
+    const def = POWERUP_DEFS[p.type] ?? POWERUP_DEFS[0];
+    return {
+      opacity: p.active ? 1 : 0,
+      backgroundColor: def.color,
+      shadowColor: def.glow,
+      transform: [{ translateX: p.x - r }, { translateY: p.y - r }],
+    };
+  });
+
+  return (
+    <Animated.View style={[styles.orb, style]}>
+      <View style={styles.inner} />
+    </Animated.View>
+  );
+}
+
+export const PowerUpView = React.memo(PowerUpViewComponent);
+
+const R = POWERUP_CONFIG.RADIUS;
+
+const styles = StyleSheet.create({
+  orb: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: R * 2,
+    height: R * 2,
+    borderRadius: R,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.85)',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.95,
+    shadowRadius: 14,
+    elevation: 8,
+  },
+  inner: {
+    width: R * 0.7,
+    height: R * 0.7,
+    borderRadius: R * 0.35,
+    backgroundColor: 'rgba(255,255,255,0.92)',
+  },
+});

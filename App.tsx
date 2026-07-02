@@ -1,20 +1,46 @@
+import React, { useEffect } from 'react';
+import { View, StyleSheet } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-export default function App() {
+import { COLORS } from './src/constants/theme';
+import { useGameStore } from './src/store/gameStore';
+import { AdManager } from './src/ads/AdManager';
+import { MenuScreen } from './src/screens/MenuScreen';
+import { GameScreen } from './src/screens/GameScreen';
+import { GameOverScreen } from './src/screens/GameOverScreen';
+import { ShopScreen } from './src/screens/ShopScreen';
+import { AchievementsScreen } from './src/screens/AchievementsScreen';
+
+/**
+ * Root of GeoRush. A tiny state machine driven by the zustand store decides
+ * which screen is on stage. The ads SDK is initialized once on launch.
+ */
+export default function App(): React.ReactElement {
+  const gameState = useGameStore((s) => s.gameState);
+
+  useEffect(() => {
+    AdManager.initialize();
+    useGameStore.getState().ensureDailyMissions();
+  }, []);
+
   return (
-    <View style={styles.container}>
-      <Text>Open up App.tsx to start working on your app!</Text>
-      <StatusBar style="auto" />
-    </View>
+    <SafeAreaProvider>
+      <View style={styles.root}>
+        <StatusBar style="light" />
+        {gameState === 'menu' && <MenuScreen />}
+        {gameState === 'shop' && <ShopScreen />}
+        {gameState === 'achievements' && <AchievementsScreen />}
+        {gameState === 'playing' && <GameScreen />}
+        {gameState === 'gameover' && <GameOverScreen />}
+      </View>
+    </SafeAreaProvider>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  root: {
     flex: 1,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: COLORS.background,
   },
 });

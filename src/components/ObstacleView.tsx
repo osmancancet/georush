@@ -1,0 +1,97 @@
+import React from 'react';
+import { StyleSheet } from 'react-native';
+import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
+
+import { OBSTACLE_SHAPE } from '../constants/config';
+import { COLORS } from '../constants/theme';
+import type { ObstacleData } from '../game/types';
+
+interface ObstacleViewProps {
+  /** Index of this slot inside the shared pool array. */
+  index: number;
+  /** The shared obstacle pool. */
+  obstacles: SharedValue<ObstacleData[]>;
+  /** Ground baseline Y (each obstacle's bottom edge sits here). */
+  groundY: number;
+}
+
+/**
+ * One pooled obstacle slot. A single container drives position/visibility from
+ * the shared pool; it holds both a rectangle and a triangle child and toggles
+ * the right one by opacity — so the shape can change on recycle without ever
+ * unmounting/remounting a view. Everything animates on the UI thread.
+ */
+function ObstacleViewComponent({ index, obstacles, groundY }: ObstacleViewProps): React.ReactElement {
+  const containerStyle = useAnimatedStyle(() => {
+    const o = obstacles.value[index];
+    return {
+      opacity: o.active ? 1 : 0,
+      transform: [{ translateX: o.x }, { translateY: -o.size }],
+    };
+  });
+
+  const rectStyle = useAnimatedStyle(() => {
+    const o = obstacles.value[index];
+    return {
+      width: o.size,
+      height: o.size,
+      opacity: o.type === OBSTACLE_SHAPE.RECTANGLE ? 1 : 0,
+    };
+  });
+
+  const triangleStyle = useAnimatedStyle(() => {
+    const o = obstacles.value[index];
+    const half = o.size / 2;
+    return {
+      borderLeftWidth: half,
+      borderRightWidth: half,
+      borderBottomWidth: o.size,
+      opacity: o.type === OBSTACLE_SHAPE.TRIANGLE ? 1 : 0,
+    };
+  });
+
+  return (
+    <Animated.View style={[styles.container, { top: groundY }, containerStyle]}>
+      <Animated.View style={[styles.rectangle, rectStyle]} />
+      <Animated.View style={[styles.triangle, triangleStyle]} />
+    </Animated.View>
+  );
+}
+
+export const ObstacleView = React.memo(ObstacleViewComponent);
+
+const NEON_SHADOW = {
+  shadowColor: COLORS.obstacle,
+  shadowOffset: { width: 0, height: 0 },
+  shadowOpacity: 0.85,
+  shadowRadius: 10,
+  elevation: 8,
+} as const;
+
+const styles = StyleSheet.create({
+  container: {
+    position: 'absolute',
+    left: 0,
+  },
+  rectangle: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    backgroundColor: COLORS.obstacle,
+    borderRadius: 4,
+    ...NEON_SHADOW,
+  },
+  triangle: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    width: 0,
+    height: 0,
+    backgroundColor: 'transparent',
+    borderStyle: 'solid',
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+    borderBottomColor: COLORS.obstacle,
+    ...NEON_SHADOW,
+  },
+});

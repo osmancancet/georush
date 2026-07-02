@@ -1,0 +1,533 @@
+import { useCallback, useMemo } from 'react';
+import {
+  useSharedValue,
+  useFrameCallback,
+  runOnJS,
+  runOnUI,
+  withTiming,
+  withSequence,
+  type SharedValue,
+} from 'react-native-reanimated';
+
+import { GAME_CONFIG, MAX_FRAME_DT, OBSTACLE_SHAPE, SCORE_SYNC_INTERVAL, COMBO_CONFIG } from '../constants/config';
+import { POWERUP, POWERUP_CONFIG, POWERUP_COUNT } from '../constants/powerups';
+import type { PowerConfig } from '../constants/upgrades';
+import type { GameLayout, ObstacleData, CoinData, PowerUpData } from './types';
+
+/** Player motion-trail tuning. */
+export const TRAIL_LENGTH = 6;
+const TRAIL_STRIDE = 2; // sample the player Y every N frames
+
+export interface GameEngine {
+  playerY: SharedValue<number>;
+  obstacles: SharedValue<ObstacleData[]>;
+  coins: SharedValue<CoinData[]>;
+  powerups: SharedValue<PowerUpData[]>;
+  trail: SharedValue<number[]>;
+  shakeX: SharedValue<number>;
+  flashOpacity: SharedValue<number>;
+  coinPulse: SharedValue<number>;
+  /** 1 while a shield is held, 0 otherwise. */
+  shieldActive: SharedValue<number>;
+  /** Seconds of magnet remaining. */
+  magnetTimer: SharedValue<number>;
+  /** Seconds of slow-mo remaining. */
+  slowmoTimer: SharedValue<number>;
+  /** Current near-miss combo count (0 when inactive). */
+  combo: SharedValue<number>;
+  jump: () => void;
+  start: () => void;
+  stop: () => void;
+}
+
+interface GameEngineOptions {
+  layout: GameLayout;
+  /** Upgrade-derived power-up tuning (stable per run). */
+  powerConfig: PowerConfig;
+  onScore: (score: number) => void;
+  onCoin: (coins: number) => void;
+  /** Fired on power-up pickup with its numeric type (JS thread). */
+  onPowerUp: (type: number) => void;
+  /** Fired when a shield absorbs a hit instead of dying (JS thread). */
+  onShieldBreak: () => void;
+  /** Fired on a near-miss with the new combo count + bonus coins (JS thread). */
+  onNearMiss: (combo: number, bonus: number) => void;
+  /** Fired when a combo expires (JS thread). */
+  onComboReset: () => void;
+  onDeath: (finalScore: number, coins: number) => void;
+}
+
+function createObstaclePool(width: number): ObstacleData[] {
+  const pool: ObstacleData[] = [];
+  for (let i = 0; i < GAME_CONFIG.OBSTACLE_POOL_SIZE; i += 1) {
+    pool.push({
+      x: width + 200,
+      size: GAME_CONFIG.OBSTACLE_MIN_SIZE,
+      type: OBSTACLE_SHAPE.RECTANGLE,
+      active: false,
+      scored: false,
+      minClearance: 1e9,
+    });
+  }
+  return pool;
+}
+
+function createCoinPool(width: number): CoinData[] {
+  const pool: CoinData[] = [];
+  for (let i = 0; i < GAME_CONFIG.COIN_POOL_SIZE; i += 1) pool.push({ x: width + 300, y: 0, active: false });
+  return pool;
+}
+
+function createPowerUpPool(width: number): PowerUpData[] {
+  const pool: PowerUpData[] = [];
+  for (let i = 0; i < POWERUP_CONFIG.POOL_SIZE; i += 1) {
+    pool.push({ x: width + 400, y: 0, type: POWERUP.SHIELD, active: false });
+  }
+  return pool;
+}
+
+/**
+ * The heart of GeoRush: one Reanimated frame callback running entirely on the
+ * UI thread — player physics, obstacles, collectible coins, power-ups (shield /
+ * magnet / slow-mo), the level ramp, the motion trail, and death FX — all at
+ * 60 FPS. It only crosses to JS for throttled score, pickups, and death.
+ */
+export function useGameEngine({
+  layout,
+  powerConfig,
+  onScore,
+  onCoin,
+  onPowerUp,
+  onShieldBreak,
+  onNearMiss,
+  onComboReset,
+  onDeath,
+}: GameEngineOptions): GameEngine {
+  const { width, groundY, playerLeft, playerSize } = layout;
+
+  const playerY = useSharedValue(0);
+  const velocityY = useSharedValue(0);
+  const obstacles = useSharedValue<ObstacleData[]>(createObstaclePool(width));
+  const coins = useSharedValue<CoinData[]>(createCoinPool(width));
+  const powerups = useSharedValue<PowerUpData[]>(createPowerUpPool(width));
+  const trail = useSharedValue<number[]>(new Array(TRAIL_LENGTH).fill(0));
+  const speed = useSharedValue<number>(GAME_CONFIG.BASE_SPEED);
+  const score = useSharedValue(0);
+  const runCoins = useSharedValue(0);
+  const distanceToNextSpawn = useSharedValue<number>(GAME_CONFIG.SPAWN_INITIAL_GAP);
+  const distanceToNextCoin = useSharedValue<number>(GAME_CONFIG.COIN_MIN_GAP);
+  const distanceToNextPowerUp = useSharedValue<number>(POWERUP_CONFIG.INITIAL_GAP);
+  const running = useSharedValue(false);
+  const frameTick = useSharedValue(0);
+  const trailTick = useSharedValue(0);
+
+  const shakeX = useSharedValue(0);
+  const flashOpacity = useSharedValue(0);
+  const coinPulse = useSharedValue(0);
+  const shieldActive = useSharedValue(0);
+  const magnetTimer = useSharedValue(0);
+  const slowmoTimer = useSharedValue(0);
+  const combo = useSharedValue(0);
+  const comboTimer = useSharedValue(0);
+
+  const frame = useFrameCallback((info) => {
+    'worklet';
+    if (!running.value) return;
+
+    const rawDt = (info.timeSincePreviousFrame ?? 16.67) / 1000;
+    const dt = rawDt > MAX_FRAME_DT ? MAX_FRAME_DT : rawDt;
+
+    // --- Score + difficulty (real time) --------------------------------------
+    score.value += GAME_CONFIG.SCORE_PER_SECOND * dt;
+    const currentSpeed = Math.min(
+      GAME_CONFIG.BASE_SPEED + score.value * GAME_CONFIG.SPEED_PER_SCORE,
+      GAME_CONFIG.MAX_SPEED,
+    );
+    speed.value = currentSpeed;
+
+    // --- Power-up timers + slow-mo factor ------------------------------------
+    if (magnetTimer.value > 0) magnetTimer.value = Math.max(0, magnetTimer.value - dt);
+    if (slowmoTimer.value > 0) slowmoTimer.value = Math.max(0, slowmoTimer.value - dt);
+    const slow = slowmoTimer.value > 0 ? POWERUP_CONFIG.SLOWMO_FACTOR : 1;
+    const moveStep = currentSpeed * dt * slow; // world movement (slowed by slow-mo)
+
+    // --- Player physics ------------------------------------------------------
+    velocityY.value += GAME_CONFIG.GRAVITY * dt;
+    playerY.value += velocityY.value * dt;
+    if (playerY.value > 0) {
+      playerY.value = 0;
+      velocityY.value = 0;
+    }
+    const playerCx = playerLeft + playerSize / 2;
+    const playerCy = groundY - playerSize / 2 + playerY.value;
+
+    // --- Motion trail --------------------------------------------------------
+    trailTick.value += 1;
+    if (trailTick.value >= TRAIL_STRIDE) {
+      trailTick.value = 0;
+      const t = trail.value;
+      for (let i = t.length - 1; i > 0; i -= 1) t[i] = t[i - 1];
+      t[0] = playerY.value;
+      trail.value = t.slice();
+    }
+
+    // --- Level-driven difficulty ---------------------------------------------
+    const level = Math.min(
+      Math.floor(score.value / GAME_CONFIG.SCORE_PER_LEVEL) + 1,
+      GAME_CONFIG.MAX_LEVEL,
+    );
+    const tighten = (level - 1) * GAME_CONFIG.GAP_TIGHTEN_PER_LEVEL;
+    const minGap = Math.max(GAME_CONFIG.SPAWN_MIN_GAP - tighten, GAME_CONFIG.MIN_GAP_FLOOR);
+    const maxGap = Math.max(GAME_CONFIG.SPAWN_MAX_GAP - tighten, minGap + GAME_CONFIG.GAP_SPREAD);
+    const maxSize = Math.min(
+      GAME_CONFIG.OBSTACLE_MAX_SIZE + (level - 1) * GAME_CONFIG.SIZE_GROWTH_PER_LEVEL,
+      GAME_CONFIG.OBSTACLE_SIZE_CEILING,
+    );
+
+    // --- Obstacles: move + spawn ---------------------------------------------
+    const pool = obstacles.value;
+    for (let i = 0; i < pool.length; i += 1) {
+      const o = pool[i];
+      if (!o.active) continue;
+      o.x -= moveStep;
+      if (o.x < -o.size) o.active = false;
+    }
+    distanceToNextSpawn.value -= moveStep;
+    if (distanceToNextSpawn.value <= 0) {
+      for (let i = 0; i < pool.length; i += 1) {
+        if (!pool[i].active) {
+          pool[i].size = GAME_CONFIG.OBSTACLE_MIN_SIZE + Math.random() * (maxSize - GAME_CONFIG.OBSTACLE_MIN_SIZE);
+          pool[i].type = Math.random() < 0.5 ? OBSTACLE_SHAPE.RECTANGLE : OBSTACLE_SHAPE.TRIANGLE;
+          pool[i].x = width + pool[i].size;
+          pool[i].active = true;
+          pool[i].scored = false;
+          pool[i].minClearance = 1e9;
+          break;
+        }
+      }
+      distanceToNextSpawn.value = minGap + Math.random() * (maxGap - minGap);
+    }
+
+    // --- Coins: move + spawn -------------------------------------------------
+    const coinPool = coins.value;
+    for (let i = 0; i < coinPool.length; i += 1) {
+      if (coinPool[i].active) {
+        coinPool[i].x -= moveStep;
+        if (coinPool[i].x < -GAME_CONFIG.COIN_RADIUS) coinPool[i].active = false;
+      }
+    }
+    distanceToNextCoin.value -= moveStep;
+    if (distanceToNextCoin.value <= 0) {
+      const rowY =
+        groundY -
+        (GAME_CONFIG.COIN_LOW_HEIGHT + Math.random() * (GAME_CONFIG.COIN_HIGH_HEIGHT - GAME_CONFIG.COIN_LOW_HEIGHT));
+      let placed = 0;
+      for (let i = 0; i < coinPool.length && placed < GAME_CONFIG.COIN_CLUSTER_SIZE; i += 1) {
+        if (!coinPool[i].active) {
+          coinPool[i].x = width + GAME_CONFIG.COIN_RADIUS + placed * GAME_CONFIG.COIN_SPACING;
+          coinPool[i].y = rowY;
+          coinPool[i].active = true;
+          placed += 1;
+        }
+      }
+      distanceToNextCoin.value =
+        GAME_CONFIG.COIN_MIN_GAP + Math.random() * (GAME_CONFIG.COIN_MAX_GAP - GAME_CONFIG.COIN_MIN_GAP);
+    }
+
+    // --- Power-ups: move + spawn ---------------------------------------------
+    const puPool = powerups.value;
+    for (let i = 0; i < puPool.length; i += 1) {
+      if (puPool[i].active) {
+        puPool[i].x -= moveStep;
+        if (puPool[i].x < -POWERUP_CONFIG.RADIUS) puPool[i].active = false;
+      }
+    }
+    distanceToNextPowerUp.value -= moveStep;
+    if (distanceToNextPowerUp.value <= 0) {
+      for (let i = 0; i < puPool.length; i += 1) {
+        if (!puPool[i].active) {
+          puPool[i].type = Math.floor(Math.random() * POWERUP_COUNT);
+          puPool[i].y =
+            groundY - (POWERUP_CONFIG.HEIGHT_MIN + Math.random() * (POWERUP_CONFIG.HEIGHT_MAX - POWERUP_CONFIG.HEIGHT_MIN));
+          puPool[i].x = width + POWERUP_CONFIG.RADIUS;
+          puPool[i].active = true;
+          break;
+        }
+      }
+      distanceToNextPowerUp.value =
+        (POWERUP_CONFIG.MIN_GAP + Math.random() * (POWERUP_CONFIG.MAX_GAP - POWERUP_CONFIG.MIN_GAP)) *
+        powerConfig.powerupGapScale;
+    }
+
+    // --- Magnet: pull nearby coins toward the player -------------------------
+    if (magnetTimer.value > 0) {
+      const rangeSq = POWERUP_CONFIG.MAGNET_RANGE * POWERUP_CONFIG.MAGNET_RANGE;
+      for (let i = 0; i < coinPool.length; i += 1) {
+        const c = coinPool[i];
+        if (!c.active) continue;
+        const dx = playerCx - c.x;
+        const dy = playerCy - c.y;
+        if (dx * dx + dy * dy <= rangeSq) {
+          c.x += dx * POWERUP_CONFIG.MAGNET_PULL;
+          c.y += dy * POWERUP_CONFIG.MAGNET_PULL;
+        }
+      }
+    }
+
+    // --- Collect coins -------------------------------------------------------
+    const coinReach = playerSize / 2 + GAME_CONFIG.COIN_RADIUS + GAME_CONFIG.COIN_PICKUP_PADDING;
+    const coinReachSq = coinReach * coinReach;
+    let collected = false;
+    for (let i = 0; i < coinPool.length; i += 1) {
+      const c = coinPool[i];
+      if (!c.active) continue;
+      const dx = c.x - playerCx;
+      const dy = c.y - playerCy;
+      if (dx * dx + dy * dy <= coinReachSq) {
+        c.active = false;
+        runCoins.value += 1;
+        collected = true;
+      }
+    }
+    if (collected) {
+      coinPulse.value = withSequence(withTiming(1, { duration: 90 }), withTiming(0, { duration: 220 }));
+      runOnJS(onCoin)(runCoins.value);
+    }
+
+    // --- Collect power-ups ---------------------------------------------------
+    const puReach = playerSize / 2 + POWERUP_CONFIG.RADIUS + POWERUP_CONFIG.PICKUP_PADDING;
+    const puReachSq = puReach * puReach;
+    for (let i = 0; i < puPool.length; i += 1) {
+      const p = puPool[i];
+      if (!p.active) continue;
+      const dx = p.x - playerCx;
+      const dy = p.y - playerCy;
+      if (dx * dx + dy * dy <= puReachSq) {
+        p.active = false;
+        if (p.type === POWERUP.SHIELD) shieldActive.value = powerConfig.shieldCharges;
+        else if (p.type === POWERUP.MAGNET) magnetTimer.value = powerConfig.magnetSeconds;
+        else if (p.type === POWERUP.SLOWMO) slowmoTimer.value = powerConfig.slowmoSeconds;
+        runOnJS(onPowerUp)(p.type);
+      }
+    }
+
+    // --- Collision (AABB) with shield absorb ---------------------------------
+    const pad = GAME_CONFIG.COLLISION_PADDING;
+    const playerHeight = -playerY.value;
+    const px0 = playerLeft + pad;
+    const px1 = playerLeft + playerSize - pad;
+    let hitIndex = -1;
+    for (let i = 0; i < pool.length; i += 1) {
+      const o = pool[i];
+      if (!o.active) continue;
+      if (px1 > o.x + pad && px0 < o.x + o.size - pad && playerHeight < o.size - pad) {
+        hitIndex = i;
+        break;
+      }
+    }
+
+    // --- Near-miss combo: reward tight clears --------------------------------
+    if (comboTimer.value > 0) {
+      comboTimer.value -= dt;
+      if (comboTimer.value <= 0) {
+        comboTimer.value = 0;
+        if (combo.value > 0) {
+          combo.value = 0;
+          runOnJS(onComboReset)();
+        }
+      }
+    }
+    for (let i = 0; i < pool.length; i += 1) {
+      const o = pool[i];
+      if (!o.active) continue;
+      if (px1 > o.x && px0 < o.x + o.size) {
+        const clearance = playerHeight - o.size; // player-bottom above obstacle-top
+        if (clearance < o.minClearance) o.minClearance = clearance;
+      }
+      if (!o.scored && o.x + o.size < playerLeft) {
+        o.scored = true;
+        if (o.minClearance >= 0 && o.minClearance <= COMBO_CONFIG.NEAR_MISS_BAND) {
+          combo.value += 1;
+          comboTimer.value = COMBO_CONFIG.WINDOW;
+          const bonus = combo.value < COMBO_CONFIG.COIN_CAP ? combo.value : COMBO_CONFIG.COIN_CAP;
+          runCoins.value += bonus;
+          runOnJS(onCoin)(runCoins.value);
+          runOnJS(onNearMiss)(combo.value, bonus);
+        }
+      }
+    }
+
+    let died = false;
+    if (hitIndex >= 0) {
+      if (shieldActive.value > 0) {
+        // Shield absorbs the hit: consume one charge and clear the obstacle.
+        shieldActive.value -= 1;
+        pool[hitIndex].active = false;
+        shakeX.value = withSequence(
+          withTiming(-9, { duration: 40 }),
+          withTiming(7, { duration: 40 }),
+          withTiming(0, { duration: 40 }),
+        );
+        runOnJS(onShieldBreak)();
+      } else {
+        died = true;
+      }
+    }
+
+    // --- Commit pools (single reassign each) ---------------------------------
+    obstacles.value = pool.slice();
+    coins.value = coinPool.slice();
+    powerups.value = puPool.slice();
+
+    if (died) {
+      running.value = false;
+      shakeX.value = withSequence(
+        withTiming(-14, { duration: 45 }),
+        withTiming(12, { duration: 45 }),
+        withTiming(-8, { duration: 45 }),
+        withTiming(6, { duration: 45 }),
+        withTiming(0, { duration: 45 }),
+      );
+      flashOpacity.value = withSequence(withTiming(0.5, { duration: 60 }), withTiming(0, { duration: 400 }));
+      runOnJS(onDeath)(Math.floor(score.value), runCoins.value);
+      return;
+    }
+
+    frameTick.value += 1;
+    if (frameTick.value >= SCORE_SYNC_INTERVAL) {
+      frameTick.value = 0;
+      runOnJS(onScore)(Math.floor(score.value));
+    }
+  }, false);
+
+  const jump = useCallback(() => {
+    runOnUI(() => {
+      'worklet';
+      if (running.value && playerY.value >= -0.5) {
+        velocityY.value = GAME_CONFIG.JUMP_VELOCITY;
+      }
+    })();
+  }, [playerY, velocityY, running]);
+
+  const start = useCallback(() => {
+    const initialWidth = width;
+    runOnUI(() => {
+      'worklet';
+      playerY.value = 0;
+      velocityY.value = 0;
+      score.value = 0;
+      runCoins.value = 0;
+      speed.value = GAME_CONFIG.BASE_SPEED;
+      distanceToNextSpawn.value = GAME_CONFIG.SPAWN_INITIAL_GAP;
+      distanceToNextCoin.value = GAME_CONFIG.COIN_MIN_GAP;
+      distanceToNextPowerUp.value = POWERUP_CONFIG.INITIAL_GAP * powerConfig.powerupGapScale;
+      frameTick.value = 0;
+      trailTick.value = 0;
+      shakeX.value = 0;
+      flashOpacity.value = 0;
+      coinPulse.value = 0;
+      shieldActive.value = 0;
+      magnetTimer.value = 0;
+      slowmoTimer.value = 0;
+      combo.value = 0;
+      comboTimer.value = 0;
+      trail.value = new Array(TRAIL_LENGTH).fill(0);
+
+      const pool = obstacles.value;
+      for (let i = 0; i < pool.length; i += 1) {
+        pool[i].active = false;
+        pool[i].x = initialWidth + 200;
+      }
+      obstacles.value = pool.slice();
+
+      const coinPool = coins.value;
+      for (let i = 0; i < coinPool.length; i += 1) {
+        coinPool[i].active = false;
+        coinPool[i].x = initialWidth + 300;
+      }
+      coins.value = coinPool.slice();
+
+      const puPool = powerups.value;
+      for (let i = 0; i < puPool.length; i += 1) {
+        puPool[i].active = false;
+        puPool[i].x = initialWidth + 400;
+      }
+      powerups.value = puPool.slice();
+
+      running.value = true;
+    })();
+    frame.setActive(true);
+  }, [
+    width,
+    powerConfig,
+    playerY,
+    velocityY,
+    score,
+    runCoins,
+    speed,
+    distanceToNextSpawn,
+    distanceToNextCoin,
+    distanceToNextPowerUp,
+    frameTick,
+    trailTick,
+    shakeX,
+    flashOpacity,
+    coinPulse,
+    shieldActive,
+    magnetTimer,
+    slowmoTimer,
+    combo,
+    comboTimer,
+    trail,
+    obstacles,
+    coins,
+    powerups,
+    running,
+    frame,
+  ]);
+
+  const stop = useCallback(() => {
+    runOnUI(() => {
+      'worklet';
+      running.value = false;
+    })();
+    frame.setActive(false);
+  }, [running, frame]);
+
+  return useMemo(
+    () => ({
+      playerY,
+      obstacles,
+      coins,
+      powerups,
+      trail,
+      shakeX,
+      flashOpacity,
+      coinPulse,
+      shieldActive,
+      magnetTimer,
+      slowmoTimer,
+      combo,
+      jump,
+      start,
+      stop,
+    }),
+    [
+      playerY,
+      obstacles,
+      coins,
+      powerups,
+      trail,
+      shakeX,
+      flashOpacity,
+      coinPulse,
+      shieldActive,
+      magnetTimer,
+      slowmoTimer,
+      combo,
+      jump,
+      start,
+      stop,
+    ],
+  );
+}

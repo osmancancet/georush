@@ -1,0 +1,31 @@
+/**
+ * World themes — the playfield cycles through a palette "zone" every few levels,
+ * so deep runs keep looking fresh (a reason to push further). Obstacles stay the
+ * danger-red from the design system for readability; the *world* mood changes.
+ */
+
+export interface WorldTheme {
+  name: string;
+  background: string;
+  ground: string;
+  floor: string;
+  /** Bright accent used for the zone banner + entry flash. */
+  accent: string;
+}
+
+export const THEMES: WorldTheme[] = [
+  { name: 'NEON', background: '#121212', ground: '#2E2E2E', floor: '#0C0C0C', accent: '#39FF14' },
+  { name: 'OCEAN', background: '#0A1622', ground: '#1B3A4B', floor: '#06121C', accent: '#00E5FF' },
+  { name: 'SUNSET', background: '#1A0F08', ground: '#3A2412', floor: '#120A04', accent: '#FF9E40' },
+  { name: 'VOID', background: '#0E0A1A', ground: '#281E40', floor: '#080510', accent: '#C9A9FF' },
+  { name: 'TOXIC', background: '#0A1408', ground: '#22360F', floor: '#060E04', accent: '#9CFF2E' },
+  { name: 'EMBER', background: '#1A0808', ground: '#3A1212', floor: '#120404', accent: '#FF6B6B' },
+];
+
+/** Levels per theme zone. */
+export const THEME_ZONE_SIZE = 4;
+
+/** Theme index for a given level (cycles through THEMES). */
+export function themeForLevel(level: number): number {
+  return Math.floor((level - 1) / THEME_ZONE_SIZE) % THEMES.length;
+}

@@ -38,7 +38,8 @@
           "iosAppId": "ca-app-pub-5190936558779400~2465884374",
           "userTrackingUsageDescription": "This lets us show ads relevant to you. Ads keep GeoRush free."
         }
-      ]
+      ],
+      "./plugins/withKotlinSkipMetadataCheck"
     ],
     "extra": {
       "eas": {

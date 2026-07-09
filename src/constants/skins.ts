@@ -2,13 +2,19 @@
  * Player skins — the cosmetic meta-progression. Buying/equipping skins is the
  * main coin sink and a big part of the "one more run to afford it" loop.
  *
- * Skins are purely cosmetic (colour + trail glow) so they never affect fairness.
+ * Skins are purely cosmetic (shape + colour + trail glow) so they never affect
+ * fairness: collision always uses the same square hit-box regardless of shape.
  */
+
+/** The geometric silhouette a skin gives the player. */
+export type SkinShape = 'square' | 'circle' | 'diamond' | 'triangle';
 
 export interface Skin {
   id: string;
   name: string;
-  /** Body colour of the player square. */
+  /** Silhouette of the player body. */
+  shape: SkinShape;
+  /** Body colour of the player. */
   color: string;
   /** Glow / trail colour (usually the same hue). */
   glow: string;
@@ -17,14 +23,21 @@ export interface Skin {
 }
 
 export const SKINS: Skin[] = [
-  { id: 'green', name: 'Neon Green', color: '#39FF14', glow: '#39FF14', cost: 0 },
-  { id: 'cyan', name: 'Cyan Pulse', color: '#00E5FF', glow: '#00E5FF', cost: 60 },
-  { id: 'magenta', name: 'Magenta', color: '#FF2EC4', glow: '#FF2EC4', cost: 90 },
-  { id: 'gold', name: 'Gold Rush', color: '#FFC400', glow: '#FFD740', cost: 140 },
-  { id: 'white', name: 'Ghost', color: '#FFFFFF', glow: '#B0BEC5', cost: 120 },
-  { id: 'orange', name: 'Sunset', color: '#FF7A00', glow: '#FF9E40', cost: 110 },
-  { id: 'violet', name: 'Ultra', color: '#A66CFF', glow: '#C9A9FF', cost: 180 },
-  { id: 'crimson', name: 'Crimson', color: '#FF1744', glow: '#FF5C77', cost: 220 },
+  // Squares
+  { id: 'green', name: 'Neon Green', shape: 'square', color: '#39FF14', glow: '#39FF14', cost: 0 },
+  { id: 'cyan', name: 'Cyan Pulse', shape: 'square', color: '#00E5FF', glow: '#00E5FF', cost: 60 },
+  { id: 'magenta', name: 'Magenta', shape: 'square', color: '#FF2EC4', glow: '#FF2EC4', cost: 90 },
+  { id: 'gold', name: 'Gold Rush', shape: 'square', color: '#FFC400', glow: '#FFD740', cost: 140 },
+  // Circles
+  { id: 'orb', name: 'Neon Orb', shape: 'circle', color: '#39FF14', glow: '#7CFFB0', cost: 70 },
+  { id: 'moon', name: 'Ghost Moon', shape: 'circle', color: '#FFFFFF', glow: '#B0BEC5', cost: 120 },
+  { id: 'plasma', name: 'Plasma', shape: 'circle', color: '#FF2EC4', glow: '#FF8AE0', cost: 170 },
+  // Diamonds
+  { id: 'ice', name: 'Ice Gem', shape: 'diamond', color: '#00E5FF', glow: '#A7F3FF', cost: 150 },
+  { id: 'ultra', name: 'Ultra Gem', shape: 'diamond', color: '#A66CFF', glow: '#C9A9FF', cost: 190 },
+  // Triangles
+  { id: 'delta', name: 'Delta', shape: 'triangle', color: '#FF7A00', glow: '#FF9E40', cost: 160 },
+  { id: 'crimson', name: 'Crimson Spike', shape: 'triangle', color: '#FF1744', glow: '#FF5C77', cost: 220 },
 ];
 
 export const DEFAULT_SKIN_ID = 'green';

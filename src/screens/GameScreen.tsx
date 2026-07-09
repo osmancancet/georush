@@ -180,6 +180,7 @@ export function GameScreen(): React.ReactElement {
           left={layout.playerLeft}
           size={layout.playerSize}
           color={skin.glow}
+          shape={skin.shape}
         />
         <Player
           playerY={engine.playerY}
@@ -188,6 +189,7 @@ export function GameScreen(): React.ReactElement {
           size={layout.playerSize}
           color={skin.color}
           glow={skin.glow}
+          shape={skin.shape}
         />
         <ShieldRing
           playerY={engine.playerY}

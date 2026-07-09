@@ -10,10 +10,12 @@
     "backgroundColor": "#121212",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.georush.app"
+      "bundleIdentifier": "com.georush.app",
+      "buildNumber": "1"
     },
     "android": {
       "package": "com.georush.app",
+      "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#121212",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -29,8 +31,9 @@
       [
         "react-native-google-mobile-ads",
         {
-          "androidAppId": "ca-app-pub-3940256099942544~3347511713",
-          "iosAppId": "ca-app-pub-3940256099942544~1458002511"
+          "androidAppId": "ca-app-pub-5190936558779400~3236040562",
+          "iosAppId": "ca-app-pub-5190936558779400~2465884374",
+          "userTrackingUsageDescription": "This lets us show ads relevant to you. Ads keep GeoRush free."
         }
       ]
     ],

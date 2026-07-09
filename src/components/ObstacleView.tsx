@@ -26,7 +26,8 @@ function ObstacleViewComponent({ index, obstacles, groundY }: ObstacleViewProps)
     const o = obstacles.value[index];
     return {
       opacity: o.active ? 1 : 0,
-      transform: [{ translateX: o.x }, { translateY: -o.size }],
+      // elev lifts "flying" obstacles above the ground line.
+      transform: [{ translateX: o.x }, { translateY: -(o.size + o.elev) }],
     };
   });
 

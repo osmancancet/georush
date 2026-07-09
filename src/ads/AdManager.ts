@@ -16,6 +16,7 @@
 // `react-native-google-mobile-ads` is a native module — availability is probed
 // centrally (see ./native) so the app still boots where it isn't linked (Expo Go).
 import { adsModule as ads, ADS_AVAILABLE } from './native';
+import { interstitialUnitId } from './adConfig';
 
 export { ADS_AVAILABLE };
 
@@ -48,8 +49,8 @@ class AdManagerImpl {
     if (!ADS_AVAILABLE || ads == null) return;
     this.disposeInterstitial();
 
-    const { InterstitialAd, AdEventType, TestIds } = ads;
-    const interstitial = InterstitialAd.createForAdRequest(TestIds.INTERSTITIAL, {
+    const { InterstitialAd, AdEventType } = ads;
+    const interstitial = InterstitialAd.createForAdRequest(interstitialUnitId(), {
       requestNonPersonalizedAdsOnly: true,
     });
 

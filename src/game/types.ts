@@ -15,6 +15,9 @@ export interface ObstacleData {
   size: number;
   /** Shape tag: 0 = rectangle, 1 = triangle. */
   type: number;
+  /** Elevation of the obstacle's bottom edge above the ground, in px. 0 = a
+   *  normal ground obstacle; > 0 = a "flying" obstacle you pass under. */
+  elev: number;
   /** Whether this slot is currently on-screen and collidable. */
   active: boolean;
   /** Whether this obstacle has already been counted once it fully passes. */

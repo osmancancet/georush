@@ -12,6 +12,22 @@ const COIN_GOLD = '#FFD740';
 
 type Tab = 'skins' | 'powerups';
 
+/** Preview swatch that mirrors the skin's in-game silhouette. */
+function SkinSwatch({ skin }: { skin: Skin }): React.ReactElement {
+  if (skin.shape === 'triangle') {
+    return (
+      <View style={styles.swatchBox}>
+        <View style={[styles.swatchTriangle, { borderBottomColor: skin.color, shadowColor: skin.glow }]} />
+      </View>
+    );
+  }
+  const borderRadius = skin.shape === 'circle' ? 28 : 12;
+  const transform = skin.shape === 'diamond' ? [{ rotate: '45deg' }] : undefined;
+  return (
+    <View style={[styles.swatch, { backgroundColor: skin.color, borderRadius, shadowColor: skin.glow, transform }]} />
+  );
+}
+
 function SkinCard({ skin }: { skin: Skin }): React.ReactElement {
   const totalCoins = useGameStore((s) => s.totalCoins);
   const unlocked = useGameStore((s) => s.unlockedSkins.includes(skin.id));
@@ -37,7 +53,7 @@ function SkinCard({ skin }: { skin: Skin }): React.ReactElement {
       onPress={onPress}
       style={({ pressed }) => [styles.card, equipped && styles.cardEquipped, pressed && styles.pressed]}
     >
-      <View style={[styles.swatch, { backgroundColor: skin.color, shadowColor: skin.glow }]} />
+      <SkinSwatch skin={skin} />
       <Text style={styles.name} numberOfLines={1}>
         {skin.name}
       </Text>
@@ -206,6 +222,27 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 10,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.9,
+    shadowRadius: 12,
+    elevation: 6,
+  },
+  swatchBox: {
+    width: 56,
+    height: 56,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  swatchTriangle: {
+    width: 0,
+    height: 0,
+    backgroundColor: 'transparent',
+    borderStyle: 'solid',
+    borderLeftWidth: 28,
+    borderRightWidth: 28,
+    borderBottomWidth: 56,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.9,
     shadowRadius: 12,

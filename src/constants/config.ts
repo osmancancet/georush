@@ -29,19 +29,34 @@ export const GAME_CONFIG = {
   /** Number of recyclable obstacle slots kept alive (object pool). */
   OBSTACLE_POOL_SIZE: 8,
   /** Minimum horizontal gap between two consecutive spawns at level 1, in px. */
-  SPAWN_MIN_GAP: 340,
+  SPAWN_MIN_GAP: 380,
   /** Maximum horizontal gap between two consecutive spawns at level 1, in px. */
-  SPAWN_MAX_GAP: 600,
+  SPAWN_MAX_GAP: 650,
   /** Distance the world scrolls before the very first obstacle appears, in px. */
-  SPAWN_INITIAL_GAP: 520,
+  SPAWN_INITIAL_GAP: 720,
 
   // ---- Difficulty / speed ---------------------------------------------------
-  /** Starting scroll speed, px/s. */
-  BASE_SPEED: 300,
+  /** Starting scroll speed, px/s. (Eased so the first seconds aren't brutal.) */
+  BASE_SPEED: 240,
   /** Extra scroll speed added per point of score, px/s. */
-  SPEED_PER_SCORE: 3.2,
+  SPEED_PER_SCORE: 2.9,
   /** Hard cap on scroll speed so the game stays (barely) playable, px/s. */
   MAX_SPEED: 820,
+
+  // ---- Jump / aerial obstacles ----------------------------------------------
+  /** How many times the player may jump before landing (2 = double jump). */
+  MAX_JUMPS: 2,
+  /** Chance the next obstacle spawns elevated ("flying") instead of on the ground. */
+  FLYING_CHANCE: 0.28,
+  /** Bottom elevation of a flying obstacle above the ground, in px. High enough
+   *  that a grounded player passes safely under it — jumping into it is the risk. */
+  FLYING_ELEV: 62,
+  /** Minimum lead gap before a flying obstacle, in px. Kept above a full jump's
+   *  air-distance at MAX_SPEED so a correctly-played single jump always lands
+   *  before reaching it (keeps aerial obstacles fair). */
+  FLYING_LEAD_GAP: 650,
+  /** Random extra lead added on top of FLYING_LEAD_GAP, in px. */
+  FLYING_LEAD_SPREAD: 160,
 
   // ---- Levels / progression -------------------------------------------------
   /** Points of score required to advance one level. */

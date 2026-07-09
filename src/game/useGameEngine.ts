@@ -64,6 +64,7 @@ function createObstaclePool(width: number): ObstacleData[] {
       x: width + 200,
       size: GAME_CONFIG.OBSTACLE_MIN_SIZE,
       type: OBSTACLE_SHAPE.RECTANGLE,
+      elev: 0,
       active: false,
       scored: false,
       minClearance: 1e9,
@@ -117,6 +118,10 @@ export function useGameEngine({
   const distanceToNextSpawn = useSharedValue<number>(GAME_CONFIG.SPAWN_INITIAL_GAP);
   const distanceToNextCoin = useSharedValue<number>(GAME_CONFIG.COIN_MIN_GAP);
   const distanceToNextPowerUp = useSharedValue<number>(POWERUP_CONFIG.INITIAL_GAP);
+  /** Jumps performed since the player last touched the ground (for double jump). */
+  const jumpsUsed = useSharedValue(0);
+  /** Elevation to give the next obstacle that spawns (0 = ground, >0 = flying). */
+  const nextElev = useSharedValue(0);
   const running = useSharedValue(false);
   const frameTick = useSharedValue(0);
   const trailTick = useSharedValue(0);
@@ -157,6 +162,7 @@ export function useGameEngine({
     if (playerY.value > 0) {
       playerY.value = 0;
       velocityY.value = 0;
+      jumpsUsed.value = 0; // grounded again — refresh the (double) jump
     }
     const playerCx = playerLeft + playerSize / 2;
     const playerCy = groundY - playerSize / 2 + playerY.value;
@@ -198,6 +204,7 @@ export function useGameEngine({
         if (!pool[i].active) {
           pool[i].size = GAME_CONFIG.OBSTACLE_MIN_SIZE + Math.random() * (maxSize - GAME_CONFIG.OBSTACLE_MIN_SIZE);
           pool[i].type = Math.random() < 0.5 ? OBSTACLE_SHAPE.RECTANGLE : OBSTACLE_SHAPE.TRIANGLE;
+          pool[i].elev = nextElev.value;
           pool[i].x = width + pool[i].size;
           pool[i].active = true;
           pool[i].scored = false;
@@ -205,7 +212,13 @@ export function useGameEngine({
           break;
         }
       }
-      distanceToNextSpawn.value = minGap + Math.random() * (maxGap - minGap);
+      // Decide the *next* obstacle now so we can guarantee a flying one always
+      // gets a large lead gap (long enough for a jump to land first — fairness).
+      const nextFlying = Math.random() < GAME_CONFIG.FLYING_CHANCE;
+      nextElev.value = nextFlying ? GAME_CONFIG.FLYING_ELEV : 0;
+      distanceToNextSpawn.value = nextFlying
+        ? GAME_CONFIG.FLYING_LEAD_GAP + Math.random() * GAME_CONFIG.FLYING_LEAD_SPREAD
+        : minGap + Math.random() * (maxGap - minGap);
     }
 
     // --- Coins: move + spawn -------------------------------------------------
@@ -313,14 +326,18 @@ export function useGameEngine({
 
     // --- Collision (AABB) with shield absorb ---------------------------------
     const pad = GAME_CONFIG.COLLISION_PADDING;
-    const playerHeight = -playerY.value;
+    const playerHeight = -playerY.value; // player's bottom edge above the ground
+    const playerTop = playerHeight + playerSize;
     const px0 = playerLeft + pad;
     const px1 = playerLeft + playerSize - pad;
     let hitIndex = -1;
     for (let i = 0; i < pool.length; i += 1) {
       const o = pool[i];
       if (!o.active) continue;
-      if (px1 > o.x + pad && px0 < o.x + o.size - pad && playerHeight < o.size - pad) {
+      // Vertical band overlap: works for both ground (elev 0) and flying obstacles.
+      const overlapX = px1 > o.x + pad && px0 < o.x + o.size - pad;
+      const overlapY = playerHeight < o.elev + o.size - pad && playerTop > o.elev + pad;
+      if (overlapX && overlapY) {
         hitIndex = i;
         break;
       }
@@ -339,7 +356,7 @@ export function useGameEngine({
     }
     for (let i = 0; i < pool.length; i += 1) {
       const o = pool[i];
-      if (!o.active) continue;
+      if (!o.active || o.elev !== 0) continue; // near-miss combos only for ground obstacles
       if (px1 > o.x && px0 < o.x + o.size) {
         const clearance = playerHeight - o.size; // player-bottom above obstacle-top
         if (clearance < o.minClearance) o.minClearance = clearance;
@@ -403,11 +420,13 @@ export function useGameEngine({
   const jump = useCallback(() => {
     runOnUI(() => {
       'worklet';
-      if (running.value && playerY.value >= -0.5) {
+      // Each tap is a jump; up to MAX_JUMPS before landing (2 = double jump).
+      if (running.value && jumpsUsed.value < GAME_CONFIG.MAX_JUMPS) {
         velocityY.value = GAME_CONFIG.JUMP_VELOCITY;
+        jumpsUsed.value += 1;
       }
     })();
-  }, [playerY, velocityY, running]);
+  }, [velocityY, running, jumpsUsed]);
 
   const start = useCallback(() => {
     const initialWidth = width;
@@ -431,11 +450,14 @@ export function useGameEngine({
       slowmoTimer.value = 0;
       combo.value = 0;
       comboTimer.value = 0;
+      jumpsUsed.value = 0;
+      nextElev.value = 0;
       trail.value = new Array(TRAIL_LENGTH).fill(0);
 
       const pool = obstacles.value;
       for (let i = 0; i < pool.length; i += 1) {
         pool[i].active = false;
+        pool[i].elev = 0;
         pool[i].x = initialWidth + 200;
       }
       obstacles.value = pool.slice();
@@ -478,6 +500,8 @@ export function useGameEngine({
     slowmoTimer,
     combo,
     comboTimer,
+    jumpsUsed,
+    nextElev,
     trail,
     obstacles,
     coins,

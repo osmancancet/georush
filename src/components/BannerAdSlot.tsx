@@ -3,6 +3,7 @@ import { View, StyleSheet } from 'react-native';
 
 import { SPACING } from '../constants/theme';
 import { adsModule, ADS_AVAILABLE, isBannerViewAvailable } from '../ads/native';
+import { bannerUnitId } from '../ads/adConfig';
 
 /**
  * Bottom-anchored banner used on the Menu and Game Over screens only.
@@ -16,12 +17,12 @@ export function BannerAdSlot(): React.ReactElement | null {
     return null;
   }
 
-  const { BannerAd, BannerAdSize, TestIds } = adsModule;
+  const { BannerAd, BannerAdSize } = adsModule;
 
   return (
     <View style={styles.container}>
       <BannerAd
-        unitId={TestIds.BANNER}
+        unitId={bannerUnitId()}
         size={BannerAdSize.BANNER}
         requestOptions={{ requestNonPersonalizedAdsOnly: true }}
       />

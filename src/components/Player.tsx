@@ -2,6 +2,8 @@ import React from 'react';
 import { StyleSheet } from 'react-native';
 import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 
+import type { SkinShape } from '../constants/skins';
+
 interface PlayerProps {
   /** Vertical offset shared value (0 at rest, negative = airborne). */
   playerY: SharedValue<number>;
@@ -15,33 +17,73 @@ interface PlayerProps {
   color: string;
   /** Equipped skin glow colour. */
   glow: string;
+  /** Equipped skin silhouette. */
+  shape: SkinShape;
 }
 
-/** The square hero. Pure presentation — physics live in the engine. */
-export function Player({ playerY, groundY, left, size, color, glow }: PlayerProps): React.ReactElement {
+/** The geometric hero. Pure presentation — physics live in the engine. The
+ *  shape is cosmetic only; collision always uses the square size×size box. */
+export function Player({ playerY, groundY, left, size, color, glow, shape }: PlayerProps): React.ReactElement {
+  // A diamond is just the square body rotated 45°.
+  const rotate = shape === 'diamond' ? '45deg' : '0deg';
   const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: playerY.value }],
+    transform: [{ translateY: playerY.value }, { rotate }],
   }));
 
+  if (shape === 'triangle') {
+    const half = size / 2;
+    return (
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.triangle,
+          {
+            left,
+            top: groundY - size,
+            borderLeftWidth: half,
+            borderRightWidth: half,
+            borderBottomWidth: size,
+            borderBottomColor: color,
+            shadowColor: glow,
+          },
+          animatedStyle,
+        ]}
+      />
+    );
+  }
+
+  const borderRadius = shape === 'circle' ? size / 2 : 8;
   return (
     <Animated.View
       style={[
         styles.player,
-        { width: size, height: size, left, top: groundY - size, backgroundColor: color, shadowColor: glow },
+        { width: size, height: size, left, top: groundY - size, backgroundColor: color, borderRadius, shadowColor: glow },
         animatedStyle,
       ]}
     />
   );
 }
 
+const NEON_SHADOW = {
+  shadowOffset: { width: 0, height: 0 },
+  shadowOpacity: 0.9,
+  shadowRadius: 12,
+  elevation: 8,
+} as const;
+
 const styles = StyleSheet.create({
   player: {
     position: 'absolute',
-    borderRadius: 6,
-    // Neon glow
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.9,
-    shadowRadius: 12,
-    elevation: 8,
+    ...NEON_SHADOW,
+  },
+  triangle: {
+    position: 'absolute',
+    width: 0,
+    height: 0,
+    backgroundColor: 'transparent',
+    borderStyle: 'solid',
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+    ...NEON_SHADOW,
   },
 });

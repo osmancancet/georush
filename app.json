@@ -10,11 +10,14 @@
     "backgroundColor": "#121212",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.georush.app",
-      "buildNumber": "1"
+      "bundleIdentifier": "com.osmancancet.georush",
+      "buildNumber": "2",
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
-      "package": "com.georush.app",
+      "package": "com.osmancancet.georush",
       "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#121212",

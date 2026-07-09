@@ -27,7 +27,13 @@
       "android": {
         "track": "internal"
       },
-      "ios": {}
+      "ios": {
+        "ascAppId": "6789210321",
+        "appleTeamId": "83MC2DR75K",
+        "ascApiKeyPath": "/Users/osmancancetlenbik/Downloads/AuthKey_LWA374LYQ9.p8",
+        "ascApiKeyId": "LWA374LYQ9",
+        "ascApiKeyIssuerId": "69ddefdf-4f27-4637-9d8e-d63e6a3f4d16"
+      }
     }
   }
 }

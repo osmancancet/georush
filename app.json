@@ -11,7 +11,7 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.osmancancet.georush",
-      "buildNumber": "2",
+      "buildNumber": "3",
       "config": {
         "usesNonExemptEncryption": false
       }
@@ -35,11 +35,16 @@
         "react-native-google-mobile-ads",
         {
           "androidAppId": "ca-app-pub-5190936558779400~3236040562",
-          "iosAppId": "ca-app-pub-5190936558779400~2465884374",
-          "userTrackingUsageDescription": "This lets us show ads relevant to you. Ads keep GeoRush free."
+          "iosAppId": "ca-app-pub-5190936558779400~2465884374"
         }
       ],
-      "./plugins/withKotlinSkipMetadataCheck"
+      "./plugins/withKotlinSkipMetadataCheck",
+      [
+        "expo-tracking-transparency",
+        {
+          "userTrackingPermission": "This lets us show ads relevant to you. Ads keep GeoRush free."
+        }
+      ]
     ],
     "extra": {
       "eas": {

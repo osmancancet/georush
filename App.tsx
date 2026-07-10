@@ -3,6 +3,8 @@ import { View, StyleSheet } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { requestTrackingPermissionsAsync } from 'expo-tracking-transparency';
+
 import { COLORS } from './src/constants/theme';
 import { useGameStore } from './src/store/gameStore';
 import { AdManager } from './src/ads/AdManager';
@@ -20,7 +22,17 @@ export default function App(): React.ReactElement {
   const gameState = useGameStore((s) => s.gameState);
 
   useEffect(() => {
-    AdManager.initialize();
+    // Ask for App Tracking Transparency permission BEFORE initializing ads, so any
+    // tracking data collection happens only after the user's choice (Apple requires
+    // the ATT prompt to appear since the ads SDK links the tracking framework).
+    (async () => {
+      try {
+        await requestTrackingPermissionsAsync();
+      } catch {
+        // ATT is unavailable on Android / older iOS — ads still work (non-personalized).
+      }
+      AdManager.initialize();
+    })();
     useGameStore.getState().ensureDailyMissions();
   }, []);
 

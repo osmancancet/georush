@@ -20,6 +20,12 @@ export const THEMES: WorldTheme[] = [
   { name: 'VOID', background: '#0E0A1A', ground: '#281E40', floor: '#080510', accent: '#C9A9FF' },
   { name: 'TOXIC', background: '#0A1408', ground: '#22360F', floor: '#060E04', accent: '#9CFF2E' },
   { name: 'EMBER', background: '#1A0808', ground: '#3A1212', floor: '#120404', accent: '#FF6B6B' },
+  { name: 'AURORA', background: '#08160F', ground: '#164028', floor: '#04100A', accent: '#7CFFCB' },
+  { name: 'ARCTIC', background: '#0A1420', ground: '#1B3550', floor: '#060E18', accent: '#A7F3FF' },
+  { name: 'GALAXY', background: '#100A1E', ground: '#2A1A48', floor: '#0A0614', accent: '#FF2EC4' },
+  { name: 'GOLD', background: '#16110A', ground: '#3A2E12', floor: '#100C04', accent: '#FFC400' },
+  { name: 'MINT', background: '#08140F', ground: '#14382A', floor: '#040E0A', accent: '#39FFC4' },
+  { name: 'DUSK', background: '#140A16', ground: '#341E40', floor: '#0E060E', accent: '#C77DFF' },
 ];
 
 /** Levels per theme zone. */

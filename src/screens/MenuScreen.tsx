@@ -8,6 +8,7 @@ import { claimableIds, type AchievementStats } from '../constants/achievements';
 import { MISSION_BY_ID } from '../constants/dailyMissions';
 import { todayKey } from '../utils/date';
 import { haptics } from '../utils/haptics';
+import { sound } from '../utils/sound';
 import { NeonButton } from '../components/NeonButton';
 import { BannerAdSlot } from '../components/BannerAdSlot';
 
@@ -24,6 +25,8 @@ export function MenuScreen(): React.ReactElement {
   const openShop = useGameStore((s) => s.openShop);
   const openAchievements = useGameStore((s) => s.openAchievements);
   const claimDaily = useGameStore((s) => s.claimDaily);
+  const muted = useGameStore((s) => s.muted);
+  const toggleMute = useGameStore((s) => s.toggleMute);
 
   const stats: AchievementStats = {
     runsPlayed: useGameStore((s) => s.runsPlayed),
@@ -56,7 +59,23 @@ export function MenuScreen(): React.ReactElement {
 
   const onStart = () => {
     haptics.medium();
+    sound.play('button');
     startGame();
+  };
+
+  const onOpenShop = () => {
+    sound.play('button');
+    openShop();
+  };
+
+  const onOpenAchievements = () => {
+    sound.play('button');
+    openAchievements();
+  };
+
+  const onToggleMute = () => {
+    haptics.light();
+    toggleMute();
   };
 
   const onClaim = () => {
@@ -71,14 +90,19 @@ export function MenuScreen(): React.ReactElement {
     <SafeAreaView style={styles.root}>
       {/* Top bar: missions trophy + coin balance */}
       <View style={styles.topBar}>
-        <Pressable onPress={openAchievements} style={({ pressed }) => [styles.trophy, pressed && styles.pressed]}>
-          <Text style={styles.trophyIcon}>🏆</Text>
-          {claimableCount > 0 ? (
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>{claimableCount}</Text>
-            </View>
-          ) : null}
-        </Pressable>
+        <View style={styles.topLeft}>
+          <Pressable onPress={onOpenAchievements} style={({ pressed }) => [styles.trophy, pressed && styles.pressed]}>
+            <Text style={styles.trophyIcon}>🏆</Text>
+            {claimableCount > 0 ? (
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>{claimableCount}</Text>
+              </View>
+            ) : null}
+          </Pressable>
+          <Pressable onPress={onToggleMute} style={({ pressed }) => [styles.trophy, pressed && styles.pressed]}>
+            <Text style={styles.trophyIcon}>{muted ? '🔇' : '🔊'}</Text>
+          </Pressable>
+        </View>
         <View style={styles.balance}>
           <View style={styles.coinDot} />
           <Text style={styles.balanceText}>{totalCoins}</Text>
@@ -118,7 +142,7 @@ export function MenuScreen(): React.ReactElement {
 
         <View style={styles.actions}>
           <NeonButton label="Tap to Start" onPress={onStart} />
-          <NeonButton label="Shop" variant="outline" onPress={openShop} />
+          <NeonButton label="Shop" variant="outline" onPress={onOpenShop} />
         </View>
       </View>
 
@@ -136,6 +160,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.lg,
     paddingTop: SPACING.sm,
   },
+  topLeft: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
   trophy: {
     backgroundColor: COLORS.surface,
     width: 44,

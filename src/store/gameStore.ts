@@ -26,6 +26,8 @@ interface GameStore {
   /** Highest combo reached in the current/just-finished run. */
   runMaxCombo: number;
   hasHydrated: boolean;
+  /** Whether sound effects are muted (persisted). */
+  muted: boolean;
 
   // ---- Persisted meta-progression -----------------------------------------
   highScore: number;
@@ -89,6 +91,8 @@ interface GameStore {
   claimMission: (id: string) => number;
 
   setHasHydrated: (value: boolean) => void;
+  /** Toggle sound effects on/off. */
+  toggleMute: () => void;
 }
 
 export const useGameStore = create<GameStore>()(
@@ -100,6 +104,7 @@ export const useGameStore = create<GameStore>()(
       runCoins: 0,
       runMaxCombo: 0,
       hasHydrated: false,
+      muted: false,
 
       highScore: 0,
       bestLevel: 1,
@@ -271,6 +276,8 @@ export const useGameStore = create<GameStore>()(
       },
 
       setHasHydrated: (value) => set({ hasHydrated: value }),
+
+      toggleMute: () => set((s) => ({ muted: !s.muted })),
     }),
     {
       name: 'georush-store',
@@ -295,6 +302,7 @@ export const useGameStore = create<GameStore>()(
         dailyMissionIds: s.dailyMissionIds,
         dailyProgress: s.dailyProgress,
         dailyClaimedMissions: s.dailyClaimedMissions,
+        muted: s.muted,
       }),
       onRehydrateStorage: () => (state) => {
         // Heal against bad/partial persisted data so defaults always exist.

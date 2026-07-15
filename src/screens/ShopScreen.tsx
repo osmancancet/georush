@@ -7,6 +7,7 @@ import { SKINS, type Skin } from '../constants/skins';
 import { UPGRADE_DEFS, upgradeCost, type UpgradeDef } from '../constants/upgrades';
 import { useGameStore } from '../store/gameStore';
 import { haptics } from '../utils/haptics';
+import { sound } from '../utils/sound';
 
 const COIN_GOLD = '#FFD740';
 
@@ -41,8 +42,12 @@ function SkinCard({ skin }: { skin: Skin }): React.ReactElement {
     if (unlocked) {
       selectSkin(skin.id);
       haptics.light();
+      sound.play('button');
     } else if (canAfford) {
-      if (buySkin(skin.id)) haptics.success();
+      if (buySkin(skin.id)) {
+        haptics.success();
+        sound.play('powerup');
+      }
     } else {
       haptics.medium();
     }
@@ -81,8 +86,10 @@ function UpgradeCard({ def }: { def: UpgradeDef }): React.ReactElement {
 
   const onBuy = () => {
     if (maxed) return;
-    if (affordable && upgradePowerUp(def.key)) haptics.success();
-    else haptics.medium();
+    if (affordable && upgradePowerUp(def.key)) {
+      haptics.success();
+      sound.play('powerup');
+    } else haptics.medium();
   };
 
   return (

@@ -8,6 +8,7 @@ import { requestTrackingPermissionsAsync } from 'expo-tracking-transparency';
 import { COLORS } from './src/constants/theme';
 import { useGameStore } from './src/store/gameStore';
 import { AdManager } from './src/ads/AdManager';
+import { sound } from './src/utils/sound';
 import { MenuScreen } from './src/screens/MenuScreen';
 import { GameScreen } from './src/screens/GameScreen';
 import { GameOverScreen } from './src/screens/GameOverScreen';
@@ -20,6 +21,15 @@ import { AchievementsScreen } from './src/screens/AchievementsScreen';
  */
 export default function App(): React.ReactElement {
   const gameState = useGameStore((s) => s.gameState);
+  const muted = useGameStore((s) => s.muted);
+
+  useEffect(() => {
+    sound.init();
+  }, []);
+
+  useEffect(() => {
+    sound.setMuted(muted);
+  }, [muted]);
 
   useEffect(() => {
     // Ask for App Tracking Transparency permission BEFORE initializing ads, so any

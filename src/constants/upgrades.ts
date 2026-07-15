@@ -6,7 +6,7 @@
  * un-upgraded game plays exactly as before.
  */
 
-export type UpgradeKey = 'magnet' | 'slowmo' | 'shield' | 'luck';
+export type UpgradeKey = 'magnet' | 'slowmo' | 'shield' | 'luck' | 'fortune' | 'headstart';
 
 export interface UpgradeDef {
   key: UpgradeKey;
@@ -32,6 +32,14 @@ export function shieldCharges(level: number): number {
 /** Multiplier on power-up spawn gaps (smaller = more frequent). */
 export function powerupGapScale(level: number): number {
   return 1 - level * 0.12;
+}
+/** Coins gained per pickup (level 0 = 1, i.e. base). */
+export function coinMultiplier(level: number): number {
+  return 1 + level;
+}
+/** Shield charges granted at the start of each run (level 0 = none). */
+export function startShieldCharges(level: number): number {
+  return level;
 }
 
 export const UPGRADE_DEFS: UpgradeDef[] = [
@@ -71,11 +79,29 @@ export const UPGRADE_DEFS: UpgradeDef[] = [
     baseCost: 90,
     valueLabel: (l) => (l === 0 ? 'normal' : `+${Math.round((1 / powerupGapScale(l) - 1) * 100)}%`),
   },
+  {
+    key: 'fortune',
+    name: 'Fortune',
+    icon: '💰',
+    desc: 'Each coin is worth more',
+    maxLevel: 3,
+    baseCost: 120,
+    valueLabel: (l) => `${coinMultiplier(l)}x coins`,
+  },
+  {
+    key: 'headstart',
+    name: 'Head Start',
+    icon: '🚀',
+    desc: 'Begin each run with a shield',
+    maxLevel: 2,
+    baseCost: 150,
+    valueLabel: (l) => (l === 0 ? 'none' : `${startShieldCharges(l)} shield${l > 1 ? 's' : ''}`),
+  },
 ];
 
 export type UpgradeLevels = Record<UpgradeKey, number>;
 
-export const DEFAULT_UPGRADES: UpgradeLevels = { magnet: 0, slowmo: 0, shield: 0, luck: 0 };
+export const DEFAULT_UPGRADES: UpgradeLevels = { magnet: 0, slowmo: 0, shield: 0, luck: 0, fortune: 0, headstart: 0 };
 
 /** Coin cost for the *next* level (escalating). */
 export function upgradeCost(def: UpgradeDef, level: number): number {
@@ -87,6 +113,8 @@ export interface PowerConfig {
   slowmoSeconds: number;
   shieldCharges: number;
   powerupGapScale: number;
+  coinMultiplier: number;
+  startShield: number;
 }
 
 export function powerConfigFrom(levels: UpgradeLevels): PowerConfig {
@@ -95,5 +123,7 @@ export function powerConfigFrom(levels: UpgradeLevels): PowerConfig {
     slowmoSeconds: slowmoSeconds(levels.slowmo),
     shieldCharges: shieldCharges(levels.shield),
     powerupGapScale: powerupGapScale(levels.luck),
+    coinMultiplier: coinMultiplier(levels.fortune),
+    startShield: startShieldCharges(levels.headstart),
   };
 }

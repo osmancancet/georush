@@ -38,6 +38,18 @@ export const SKINS: Skin[] = [
   // Triangles
   { id: 'delta', name: 'Delta', shape: 'triangle', color: '#FF7A00', glow: '#FF9E40', cost: 160 },
   { id: 'crimson', name: 'Crimson Spike', shape: 'triangle', color: '#FF1744', glow: '#FF5C77', cost: 220 },
+  // More squares
+  { id: 'sunset', name: 'Sunset', shape: 'square', color: '#FF7A00', glow: '#FF9E40', cost: 110 },
+  { id: 'ultraviolet', name: 'Ultraviolet', shape: 'square', color: '#A66CFF', glow: '#C9A9FF', cost: 200 },
+  // More circles
+  { id: 'solar', name: 'Solar', shape: 'circle', color: '#FFC400', glow: '#FFD740', cost: 210 },
+  { id: 'aurora', name: 'Aurora', shape: 'circle', color: '#7CFFCB', glow: '#B6FFE4', cost: 240 },
+  // More diamonds
+  { id: 'ruby', name: 'Ruby', shape: 'diamond', color: '#FF1744', glow: '#FF6B8A', cost: 230 },
+  { id: 'emerald', name: 'Emerald', shape: 'diamond', color: '#39FFC4', glow: '#9CFFE6', cost: 260 },
+  // More triangles
+  { id: 'aqua', name: 'Aqua Spike', shape: 'triangle', color: '#00E5FF', glow: '#A7F3FF', cost: 250 },
+  { id: 'gilded', name: 'Gilded', shape: 'triangle', color: '#FFC400', glow: '#FFE082', cost: 300 },
 ];
 
 export const DEFAULT_SKIN_ID = 'green';

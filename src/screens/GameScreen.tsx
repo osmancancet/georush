@@ -11,6 +11,7 @@ import { powerConfigFrom } from '../constants/upgrades';
 import { useGameStore } from '../store/gameStore';
 import { useGameEngine } from '../game/useGameEngine';
 import { haptics } from '../utils/haptics';
+import { sound } from '../utils/sound';
 import type { GameLayout } from '../game/types';
 
 import { ParallaxBackground } from '../components/ParallaxBackground';
@@ -64,22 +65,32 @@ export function GameScreen(): React.ReactElement {
   // Guard so the death transition fires exactly once.
   const deathTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Tracks the level we last played a "level up" cue for (reset each run).
+  const levelRef = useRef(1);
   const handleScore = useCallback((score: number) => {
-    useGameStore.getState().setScore(score);
+    const store = useGameStore.getState();
+    store.setScore(score);
+    if (store.level > levelRef.current) {
+      levelRef.current = store.level;
+      sound.play('levelup');
+    }
   }, []);
 
   const handleCoin = useCallback((coins: number) => {
     useGameStore.getState().setRunCoins(coins);
     haptics.light();
+    sound.play('coin');
   }, []);
 
   const handlePowerUp = useCallback((_type: number) => {
     useGameStore.getState().incPowerupsUsed();
     haptics.success();
+    sound.play('powerup');
   }, []);
 
   const handleShieldBreak = useCallback(() => {
     haptics.medium();
+    sound.play('shield');
   }, []);
 
   // Combo HUD state (updated only on near-miss / reset, never per frame).
@@ -95,6 +106,7 @@ export function GameScreen(): React.ReactElement {
     store.setRunCombo(nextCombo);
     store.incNearMisses();
     haptics.medium();
+    sound.play('combo');
   }, []);
 
   const handleComboReset = useCallback(() => {
@@ -103,6 +115,7 @@ export function GameScreen(): React.ReactElement {
 
   const handleDeath = useCallback((finalScore: number, coins: number) => {
     haptics.heavy();
+    sound.play('death');
     if (deathTimer.current) return;
     deathTimer.current = setTimeout(() => {
       const store = useGameStore.getState();
@@ -124,6 +137,7 @@ export function GameScreen(): React.ReactElement {
   });
 
   useEffect(() => {
+    levelRef.current = 1;
     engine.start();
     return () => {
       engine.stop();
@@ -136,6 +150,7 @@ export function GameScreen(): React.ReactElement {
 
   const onJump = useCallback(() => {
     haptics.light();
+    sound.play('jump');
     engine.jump();
   }, [engine]);
 

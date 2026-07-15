@@ -298,7 +298,7 @@ export function useGameEngine({
       const dy = c.y - playerCy;
       if (dx * dx + dy * dy <= coinReachSq) {
         c.active = false;
-        runCoins.value += 1;
+        runCoins.value += powerConfig.coinMultiplier; // Fortune upgrade: coins worth more
         collected = true;
       }
     }
@@ -445,7 +445,7 @@ export function useGameEngine({
       shakeX.value = 0;
       flashOpacity.value = 0;
       coinPulse.value = 0;
-      shieldActive.value = 0;
+      shieldActive.value = powerConfig.startShield; // Head Start upgrade: begin with a shield
       magnetTimer.value = 0;
       slowmoTimer.value = 0;
       combo.value = 0;

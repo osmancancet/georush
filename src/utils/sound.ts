@@ -32,6 +32,10 @@ const VOLUMES: Record<SfxName, number> = {
 };
 
 const players: Partial<Record<SfxName, AudioPlayer>> = {};
+const lastPlayed: Partial<Record<SfxName, number>> = {};
+/** Min ms between two plays of the SAME sound — collapses bursts (e.g. a 3-coin
+ *  cluster fires one blip, not three) so rapid pickups never hitch the frame. */
+const THROTTLE_MS = 55;
 let ready = false;
 let muted = false;
 
@@ -57,11 +61,15 @@ export const sound = {
     muted = value;
   },
 
-  /** Fire a one-shot sound effect. No-op when muted or not initialized. */
+  /** Fire a one-shot sound effect. No-op when muted or not initialized.
+   *  Throttled per-sound so bursts (coin clusters, rapid taps) can't stack up. */
   play(name: SfxName): void {
     if (muted || !ready) return;
     const p = players[name];
     if (!p) return;
+    const now = Date.now();
+    if (now - (lastPlayed[name] ?? 0) < THROTTLE_MS) return;
+    lastPlayed[name] = now;
     try {
       p.seekTo(0);
       p.play();

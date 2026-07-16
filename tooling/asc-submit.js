@@ -1,6 +1,6 @@
 const crypto = require('crypto'), https = require('https'), fs = require('fs');
 const P8 = fs.readFileSync(process.env.EXPO_ASC_API_KEY_PATH, 'utf8');
-const APP = '6789210321', VERSION = 'ca909fda-329c-4b9d-b54e-6754276099e5';
+const APP = process.env.ASC_APP_ID || '6789210321', VERSION = process.argv[2] || process.env.ASC_VERSION_ID;
 const b64u = b => Buffer.from(b).toString('base64').replace(/=/g,'').replace(/\+/g,'-').replace(/\//g,'_');
 function tok(){const n=Math.floor(Date.now()/1000);const i=b64u(JSON.stringify({alg:'ES256',kid:process.env.EXPO_ASC_KEY_ID,typ:'JWT'}))+'.'+b64u(JSON.stringify({iss:process.env.EXPO_ASC_ISSUER_ID,iat:n,exp:n+900,aud:'appstoreconnect-v1'}));return i+'.'+b64u(crypto.sign('sha256',Buffer.from(i),{key:crypto.createPrivateKey(P8),dsaEncoding:'ieee-p1363'}));}
 function api(m,p,b){return new Promise(r=>{const d=b?JSON.stringify(b):null;const h={Authorization:'Bearer '+tok()};if(d)h['Content-Type']='application/json';const q=https.request({hostname:'api.appstoreconnect.apple.com',path:p,method:m,headers:h},s=>{let x='';s.on('data',c=>x+=c);s.on('end',()=>r({status:s.statusCode,json:x?(()=>{try{return JSON.parse(x)}catch{return null}})():null,raw:x}));});q.on('error',e=>r({status:0,raw:String(e)}));if(d)q.write(d);q.end();});}

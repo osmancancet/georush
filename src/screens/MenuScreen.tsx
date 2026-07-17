@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, Pressable } from 'react-native';
+import { View, Text, StyleSheet, Pressable, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { COLORS, SPACING, TYPO } from '../constants/theme';
@@ -82,9 +82,21 @@ export function MenuScreen(): React.ReactElement {
 
   const onLeaderboard = () => {
     sound.play('button');
-    // Not awaited: opens Apple's own sheet, and a player who declines Game
-    // Center just sees nothing happen rather than an error.
-    void leaderboard.present();
+    void (async () => {
+      const result = await leaderboard.present();
+      if (result === 'ok' || result === 'unsupported') return;
+      // Anything else has to be said out loud. Apple only runs its
+      // authentication handler once per launch, so a signed-out player can't be
+      // re-prompted from here — telling them where to fix it is all we can do,
+      // and it beats a button that appears broken.
+      Alert.alert(
+        result === 'not-signed-in' ? 'Game Center kapalı' : 'Sıralama açılamadı',
+        result === 'not-signed-in'
+          ? 'Sıralamayı görmek için Game Center’a giriş yap:\nAyarlar → Game Center.\nSonra oyunu yeniden başlat.'
+          : 'Şu an bağlanılamadı. İnternetini kontrol edip tekrar dene.',
+        [{ text: 'Tamam' }],
+      );
+    })();
   };
 
   const onToggleMute = () => {

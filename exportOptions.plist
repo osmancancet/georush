@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Export options for the local App Store build.
+
+  Lives at the repo root on purpose: `expo prebuild --clean` wipes ios/, and
+  this file kept getting deleted with it.
+
+  The archive is built UNSIGNED (CODE_SIGNING_ALLOWED=NO) and signed here at
+  export time, because archiving with automatic signing picks a Development
+  profile and fails without registered devices.
+-->
+<plist version="1.0">
+<dict>
+  <key>method</key><string>app-store-connect</string>
+  <key>teamID</key><string>83MC2DR75K</string>
+  <key>signingStyle</key><string>automatic</string>
+  <key>uploadSymbols</key><true/>
+  <key>destination</key><string>export</string>
+</dict>
+</plist>

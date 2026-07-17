@@ -1,11 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Pressable, StyleSheet, useWindowDimensions } from 'react-native';
-import Animated, { useAnimatedStyle, useAnimatedReaction, runOnJS } from 'react-native-reanimated';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
+import { Pressable, StyleSheet, useWindowDimensions } from 'react-native';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 
 import { GAME_CONFIG } from '../constants/config';
 import { POWERUP_CONFIG } from '../constants/powerups';
 import { COLORS } from '../constants/theme';
-import { THEMES, themeForLevel } from '../constants/themes';
+import { themeForLevel, THEME_BACKGROUNDS, THEME_FLOORS } from '../constants/themes';
 import { getSkin } from '../constants/skins';
 import { powerConfigFrom } from '../constants/upgrades';
 import { useGameStore } from '../store/gameStore';
@@ -45,11 +45,11 @@ export function GameScreen(): React.ReactElement {
   const { width, height } = useWindowDimensions();
   const selectedSkinId = useGameStore((s) => s.selectedSkinId);
   const skin = useMemo(() => getSkin(selectedSkinId), [selectedSkinId]);
-  // The zone is the one thing during a run that genuinely needs React: it feeds
-  // the root background colour and ZoneFlash's props. Driven off the engine's
-  // level below, it commits about once every 7 seconds instead of 10x/second.
-  const [themeIndex, setThemeIndex] = useState(0);
-  const theme = THEMES[themeIndex];
+  // Nothing about the zone touches React any more. It used to commit once per
+  // zone change, which I wrongly judged as harmless -- but a commit makes
+  // Reanimated clone the shadow tree and pause its own commits, so the hitch
+  // landed exactly when a new zone arrived. That is the moment players felt.
+  // The zone colours are now derived from `engine.level` on the UI thread.
   // Upgrade-derived power-up tuning, stable for the whole run.
   const upgrades = useGameStore((s) => s.upgrades);
   const powerConfig = useMemo(() => powerConfigFrom(upgrades), [upgrades]);
@@ -122,17 +122,14 @@ export function GameScreen(): React.ReactElement {
     onDeath: handleDeath,
   });
 
-  // Zone changes are rare, so this is the only React commit left in a run.
-  useAnimatedReaction(
-    () => themeForLevel(engine.level.value),
-    (current, previous) => {
-      if (previous === null || current === previous) return;
-      runOnJS(setThemeIndex)(current);
-    },
-  );
+  const backgroundStyle = useAnimatedStyle(() => ({
+    backgroundColor: THEME_BACKGROUNDS[themeForLevel(engine.level.value)],
+  }));
+  const floorStyle = useAnimatedStyle(() => ({
+    backgroundColor: THEME_FLOORS[themeForLevel(engine.level.value)],
+  }));
 
   useEffect(() => {
-    setThemeIndex(0);
     engine.start();
     return () => {
       engine.stop();
@@ -167,10 +164,11 @@ export function GameScreen(): React.ReactElement {
   }));
 
   return (
-    <Pressable style={[styles.root, { backgroundColor: theme.background }]} onPressIn={onJump}>
+    <Pressable style={styles.root} onPressIn={onJump}>
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, backgroundStyle]} />
       <Animated.View style={[styles.world, shakeStyle]}>
         <ParallaxBackground />
-        <Ground groundY={layout.groundY} color={theme.ground} />
+        <Ground groundY={layout.groundY} level={engine.level} />
 
         {coinIndices.map((i) => (
           <CoinView key={`c${i}`} index={i} coins={engine.coins} />
@@ -210,10 +208,10 @@ export function GameScreen(): React.ReactElement {
           size={layout.playerSize}
         />
 
-        <View style={[styles.floor, { top: layout.groundY, backgroundColor: theme.floor }]} pointerEvents="none" />
+        <Animated.View style={[styles.floor, { top: layout.groundY }, floorStyle]} pointerEvents="none" />
       </Animated.View>
 
-      <ZoneFlash themeIndex={themeIndex} name={theme.name} accent={theme.accent} />
+      <ZoneFlash level={engine.level} />
       <SlowMoOverlay slowmoTimer={engine.slowmoTimer} />
       <LiveScore score={engine.score} />
       <LiveLevel level={engine.level} />

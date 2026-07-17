@@ -35,6 +35,21 @@ export const THEME_ZONE_SIZE = 4;
  *  instead of serialising the whole THEMES table into every worklet closure. */
 export const THEME_COUNT = THEMES.length;
 
+/**
+ * Flat per-field lookups, indexed by theme index.
+ *
+ * The zone visuals are driven from the UI thread so that changing zone costs no
+ * React render — a render mid-run makes Reanimated clone the shadow tree and
+ * pause its own commits, which is a visible hitch at exactly the moment a new
+ * zone arrives. Worklets capture what they close over, so each one takes only
+ * the single array of strings it needs rather than the whole THEMES table.
+ */
+export const THEME_BACKGROUNDS = THEMES.map((t) => t.background);
+export const THEME_GROUNDS = THEMES.map((t) => t.ground);
+export const THEME_FLOORS = THEMES.map((t) => t.floor);
+export const THEME_ACCENTS = THEMES.map((t) => t.accent);
+export const THEME_NAMES = THEMES.map((t) => t.name);
+
 /** Theme index for a given level (cycles through THEMES).
  *  Runs on the UI thread too — the zone watcher reads it from a shared value. */
 export function themeForLevel(level: number): number {

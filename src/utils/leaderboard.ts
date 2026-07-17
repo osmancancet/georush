@@ -18,7 +18,23 @@ import GameCenter from '../../modules/georush-game-center';
  *  Apple does not allow editing it after creation. */
 export const LEADERBOARD_ID = 'georush.highscore';
 
+/** Apple only ever runs `authenticateHandler` once per launch. If the player is
+ *  signed out (or dismissed the prompt), calling authenticate() again does NOT
+ *  re-prompt and the promise simply never settles — which is exactly how the
+ *  leaderboard button ended up looking dead. Bound so a caller always gets an
+ *  answer it can show the player. */
+const AUTH_TIMEOUT_MS = 4000;
+
+export type PresentResult = 'ok' | 'unsupported' | 'not-signed-in' | 'failed';
+
 let authenticated = false;
+
+function withTimeout<T>(promise: Promise<T>, fallback: T): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<T>((resolve) => setTimeout(() => resolve(fallback), AUTH_TIMEOUT_MS)),
+  ]);
+}
 
 export const leaderboard = {
   /** Whether this platform has Game Center at all — false on Android/web/Expo
@@ -40,7 +56,7 @@ export const leaderboard = {
   async init(): Promise<void> {
     if (GameCenter == null) return; // Android / web / Expo Go
     try {
-      authenticated = await GameCenter.authenticate();
+      authenticated = await withTimeout(GameCenter.authenticate(), false);
     } catch {
       authenticated = false;
     }
@@ -55,15 +71,26 @@ export const leaderboard = {
     });
   },
 
-  /** Show Apple's native leaderboard UI. Returns false if it couldn't open. */
-  async present(): Promise<boolean> {
-    if (GameCenter == null) return false;
+  /**
+   * Show Apple's native leaderboard UI.
+   *
+   * Returns *why* it failed rather than a bare false: a button that silently
+   * does nothing reads as broken, and "you're not signed in to Game Center" is
+   * something only the player can fix.
+   */
+  async present(): Promise<PresentResult> {
+    if (GameCenter == null) return 'unsupported';
     try {
-      if (!authenticated) authenticated = await GameCenter.authenticate();
-      if (!authenticated) return false;
-      return await GameCenter.presentLeaderboard(LEADERBOARD_ID);
+      if (!authenticated) {
+        // Re-check rather than re-authenticate: the player may have signed in
+        // via Settings since launch, in which case this flips to true for free.
+        authenticated = await withTimeout(GameCenter.isAuthenticated(), false);
+      }
+      if (!authenticated) return 'not-signed-in';
+      await GameCenter.presentLeaderboard(LEADERBOARD_ID);
+      return 'ok';
     } catch {
-      return false;
+      return 'failed';
     }
   },
 };

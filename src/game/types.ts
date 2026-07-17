@@ -1,5 +1,5 @@
 /** High-level screen the app is currently showing. */
-export type GameState = 'menu' | 'playing' | 'gameover' | 'shop' | 'achievements';
+export type GameState = 'menu' | 'playing' | 'gameover' | 'shop' | 'achievements' | 'settings';
 
 /**
  * One pooled obstacle. Lives inside a single Reanimated shared value (an array

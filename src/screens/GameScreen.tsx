@@ -97,6 +97,11 @@ export function GameScreen(): React.ReactElement {
     sound.play('levelup');
   }, []);
 
+  const handleDash = useCallback(() => {
+    haptics.medium();
+    sound.play('dash');
+  }, []);
+
   const handleDeath = useCallback((stats: RunStats) => {
     haptics.heavy();
     sound.play('death');
@@ -119,6 +124,7 @@ export function GameScreen(): React.ReactElement {
     onShieldBreak: handleShieldBreak,
     onNearMiss: handleNearMiss,
     onLevelUp: handleLevelUp,
+    onDash: handleDash,
     onDeath: handleDeath,
   });
 

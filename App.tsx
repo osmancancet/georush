@@ -9,12 +9,14 @@ import { COLORS } from './src/constants/theme';
 import { useGameStore } from './src/store/gameStore';
 import { AdManager } from './src/ads/AdManager';
 import { sound } from './src/utils/sound';
+import { setHapticsEnabled } from './src/utils/haptics';
 import { leaderboard } from './src/utils/leaderboard';
 import { MenuScreen } from './src/screens/MenuScreen';
 import { GameScreen } from './src/screens/GameScreen';
 import { GameOverScreen } from './src/screens/GameOverScreen';
 import { ShopScreen } from './src/screens/ShopScreen';
 import { AchievementsScreen } from './src/screens/AchievementsScreen';
+import { SettingsScreen } from './src/screens/SettingsScreen';
 
 /**
  * Root of GeoRush. A tiny state machine driven by the zustand store decides
@@ -23,6 +25,7 @@ import { AchievementsScreen } from './src/screens/AchievementsScreen';
 export default function App(): React.ReactElement {
   const gameState = useGameStore((s) => s.gameState);
   const muted = useGameStore((s) => s.muted);
+  const hapticsOff = useGameStore((s) => s.hapticsOff);
   const hasHydrated = useGameStore((s) => s.hasHydrated);
 
   useEffect(() => {
@@ -46,6 +49,10 @@ export default function App(): React.ReactElement {
   }, [muted]);
 
   useEffect(() => {
+    setHapticsEnabled(!hapticsOff);
+  }, [hapticsOff]);
+
+  useEffect(() => {
     // Ask for App Tracking Transparency permission BEFORE initializing ads, so any
     // tracking data collection happens only after the user's choice (Apple requires
     // the ATT prompt to appear since the ads SDK links the tracking framework).
@@ -67,6 +74,7 @@ export default function App(): React.ReactElement {
         {gameState === 'menu' && <MenuScreen />}
         {gameState === 'shop' && <ShopScreen />}
         {gameState === 'achievements' && <AchievementsScreen />}
+        {gameState === 'settings' && <SettingsScreen />}
         {gameState === 'playing' && <GameScreen />}
         {gameState === 'gameover' && <GameOverScreen />}
       </View>

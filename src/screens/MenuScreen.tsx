@@ -25,9 +25,8 @@ export function MenuScreen(): React.ReactElement {
   const startGame = useGameStore((s) => s.startGame);
   const openShop = useGameStore((s) => s.openShop);
   const openAchievements = useGameStore((s) => s.openAchievements);
+  const openSettings = useGameStore((s) => s.openSettings);
   const claimDaily = useGameStore((s) => s.claimDaily);
-  const muted = useGameStore((s) => s.muted);
-  const toggleMute = useGameStore((s) => s.toggleMute);
 
   const stats: AchievementStats = {
     runsPlayed: useGameStore((s) => s.runsPlayed),
@@ -99,9 +98,9 @@ export function MenuScreen(): React.ReactElement {
     })();
   };
 
-  const onToggleMute = () => {
-    haptics.light();
-    toggleMute();
+  const onOpenSettings = () => {
+    sound.play('button');
+    openSettings();
   };
 
   const onClaim = () => {
@@ -130,8 +129,8 @@ export function MenuScreen(): React.ReactElement {
               <Text style={styles.trophyIcon}>🏅</Text>
             </Pressable>
           ) : null}
-          <Pressable onPress={onToggleMute} style={({ pressed }) => [styles.trophy, pressed && styles.pressed]}>
-            <Text style={styles.trophyIcon}>{muted ? '🔇' : '🔊'}</Text>
+          <Pressable onPress={onOpenSettings} style={({ pressed }) => [styles.trophy, pressed && styles.pressed]}>
+            <Text style={styles.trophyIcon}>⚙️</Text>
           </Pressable>
         </View>
         <View style={styles.balance}>

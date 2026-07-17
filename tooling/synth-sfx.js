@@ -63,6 +63,7 @@ const soft = [[1, 1], [2, 0.22], [3, 0.06]]; // mellow (fewer highs)
 // --- the cohesive set (C major pentatonic bells) ---
 writeWav('coin', seq([{ f: N.G5, at: 0, dur: 0.16, vol: 0.5 }, { f: N.C6, at: 0.05, dur: 0.2, vol: 0.5 }]));           // bright di-ding
 writeWav('jump', seq([{ f: N.C5, bend: N.G5, at: 0, dur: 0.12, vol: 0.42 }]));                                          // soft rise
+writeWav('dash', seq([{ f: N.G5, bend: N.C4, at: 0, dur: 0.15, vol: 0.5 }, { f: 150, at: 0.09, dur: 0.16, vol: 0.34, partials: [[1, 1], [2, 0.2]] }])); // slam: fall + thud
 writeWav('combo', seq([{ f: N.E5, at: 0, dur: 0.13, vol: 0.42 }, { f: N.A5, at: 0.045, dur: 0.13, vol: 0.44 }, { f: N.C6, at: 0.09, dur: 0.2, vol: 0.46 }]));
 writeWav('powerup', seq([{ f: N.C5, at: 0, dur: 0.12 }, { f: N.E5, at: 0.05, dur: 0.12 }, { f: N.G5, at: 0.10, dur: 0.12 }, { f: N.C6, at: 0.15, dur: 0.28, vol: 0.5 }]));
 writeWav('levelup', seq([{ f: N.C5, at: 0, dur: 0.14 }, { f: N.E5, at: 0.07, dur: 0.14 }, { f: N.G5, at: 0.14, dur: 0.16 }, { f: N.C6, at: 0.21, dur: 0.5, vol: 0.52 }, { f: N.C7, at: 0.21, dur: 0.5, vol: 0.14 }]));

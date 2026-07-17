@@ -46,8 +46,49 @@ export const GAME_CONFIG = {
   // ---- Jump / aerial obstacles ----------------------------------------------
   /** How many times the player may jump before landing (2 = double jump). */
   MAX_JUMPS: 2,
-  /** Chance the next obstacle spawns elevated ("flying") instead of on the ground. */
+  /**
+   * Downward velocity of a dash, px/s. A tap made *after* the jumps are spent
+   * and while still airborne slams the player back down.
+   *
+   * This exists because the third tap was previously dead input, and because
+   * difficulty now scales through flying obstacles — which punish being in the
+   * air. The dash is the answer to them: it costs nothing to learn (players
+   * already tap again reflexively) and needs no gesture library.
+   */
+  DASH_VELOCITY: 2400,
+  /** Chance the next obstacle spawns elevated ("flying") at level 1. */
   FLYING_CHANCE: 0.28,
+  /**
+   * Added to FLYING_CHANCE per level, up to FLYING_CHANCE_MAX.
+   *
+   * This is the difficulty curve's only remaining headroom. Speed caps at ~29s
+   * and spawn gaps hit their fairness floor at ~16s, after which nothing got
+   * harder — a good player found the game frozen from 30s onward. Speed can't
+   * go higher (at MAX_SPEED a jump already covers 569px against a 250px gap, so
+   * you must land and re-jump instantly), but flying obstacles scale a
+   * different axis: they punish jumping rather than demanding it, so they raise
+   * the *decision* cost, not the reflex cost, and stay fair.
+   */
+  FLYING_CHANCE_PER_LEVEL: 0.009,
+  /** Ceiling on flying-obstacle frequency. Above this the ground stops mattering
+   *  and the game turns into a different (worse) game. */
+  FLYING_CHANCE_MAX: 0.52,
+
+  /**
+   * Tight pairs: the second difficulty axis with real headroom.
+   *
+   * Two ground obstacles spawned close together must be cleared as one — which
+   * forces an earlier, better-timed jump rather than a faster one. That matters
+   * because speed genuinely can't rise: at MAX_SPEED a single jump already
+   * carries 569px while gaps are floored at 250px for fairness.
+   */
+  PAIR_START_LEVEL: 10,
+  /** Added chance of a tight pair per level past PAIR_START_LEVEL. */
+  PAIR_CHANCE_PER_LEVEL: 0.018,
+  PAIR_CHANCE_MAX: 0.4,
+  /** Gap inside a pair, in px. Deliberately far below a jump's 569px reach so a
+   *  pair is always clearable in one jump — harder to time, never a coin flip. */
+  PAIR_GAP: 165,
   /** Bottom elevation of a flying obstacle above the ground, in px. High enough
    *  that a grounded player passes safely under it — jumping into it is the risk. */
   FLYING_ELEV: 62,

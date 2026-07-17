@@ -11,8 +11,15 @@ import * as Haptics from 'expo-haptics';
  */
 const THROTTLE_MS = 60;
 const lastFired: Record<string, number> = {};
+let disabled = false;
+
+/** Driven by the persisted `hapticsOff` flag from the store. */
+export function setHapticsEnabled(enabled: boolean): void {
+  disabled = !enabled;
+}
 
 function safe(kind: string, run: () => Promise<unknown>): void {
+  if (disabled) return;
   const now = Date.now();
   if (now - (lastFired[kind] ?? 0) < THROTTLE_MS) return;
   lastFired[kind] = now;

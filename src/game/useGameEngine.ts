@@ -71,6 +71,8 @@ interface GameEngineOptions {
   onNearMiss: () => void;
   /** Fired once per level gain (JS thread) — for the level-up cue. */
   onLevelUp: () => void;
+  /** Fired when the player dashes (JS thread) — for sound/haptics only. */
+  onDash: () => void;
   /** The single JS crossing that matters: everything the run needs to persist,
    *  delivered once, at death. */
   onDeath: (stats: RunStats) => void;
@@ -120,6 +122,7 @@ export function useGameEngine({
   onShieldBreak,
   onNearMiss,
   onLevelUp,
+  onDash,
   onDeath,
 }: GameEngineOptions): GameEngine {
   const { width, groundY, playerLeft, playerSize } = layout;
@@ -143,8 +146,13 @@ export function useGameEngine({
   const distanceToNextPowerUp = useSharedValue<number>(POWERUP_CONFIG.INITIAL_GAP);
   /** Jumps performed since the player last touched the ground (for double jump). */
   const jumpsUsed = useSharedValue(0);
+  /** 1 once a dash has been spent this airtime; cleared on landing. */
+  const dashUsed = useSharedValue(0);
   /** Elevation to give the next obstacle that spawns (0 = ground, >0 = flying). */
   const nextElev = useSharedValue(0);
+  /** 1 when the next spawn is the tight partner of a pair (so the one after it
+   *  returns to a normal gap and can't chain into another pair). */
+  const pairPending = useSharedValue(0);
   const running = useSharedValue(false);
   const trailTick = useSharedValue(0);
 
@@ -202,6 +210,7 @@ export function useGameEngine({
       playerY.value = 0;
       velocityY.value = 0;
       jumpsUsed.value = 0; // grounded again — refresh the (double) jump
+      dashUsed.value = 0; // and the dash
     }
     const playerCx = playerLeft + playerSize / 2;
     const playerCy = groundY - playerSize / 2 + playerY.value;
@@ -260,11 +269,42 @@ export function useGameEngine({
       }
       // Decide the *next* obstacle now so we can guarantee a flying one always
       // gets a large lead gap (long enough for a jump to land first — fairness).
-      const nextFlying = Math.random() < GAME_CONFIG.FLYING_CHANCE;
-      nextElev.value = nextFlying ? GAME_CONFIG.FLYING_ELEV : 0;
-      distanceToNextSpawn.value = nextFlying
-        ? GAME_CONFIG.FLYING_LEAD_GAP + Math.random() * GAME_CONFIG.FLYING_LEAD_SPREAD
-        : minGap + Math.random() * (maxGap - minGap);
+      if (pairPending.value === 1) {
+        // We just spawned the tight partner. Force a normal spawn after it so a
+        // pair can never chain into a wall of obstacles.
+        pairPending.value = 0;
+        const nextFlying = Math.random() < GAME_CONFIG.FLYING_CHANCE;
+        nextElev.value = nextFlying ? GAME_CONFIG.FLYING_ELEV : 0;
+        distanceToNextSpawn.value = nextFlying
+          ? GAME_CONFIG.FLYING_LEAD_GAP + Math.random() * GAME_CONFIG.FLYING_LEAD_SPREAD
+          : minGap + Math.random() * (maxGap - minGap);
+      } else {
+        // Flying frequency and tight pairs are the two difficulty axes with
+        // headroom left; speed and gaps both cap out inside the first 30s.
+        const flyingChance = Math.min(
+          GAME_CONFIG.FLYING_CHANCE + (currentLevel - 1) * GAME_CONFIG.FLYING_CHANCE_PER_LEVEL,
+          GAME_CONFIG.FLYING_CHANCE_MAX,
+        );
+        const nextFlying = Math.random() < flyingChance;
+        nextElev.value = nextFlying ? GAME_CONFIG.FLYING_ELEV : 0;
+        if (nextFlying) {
+          distanceToNextSpawn.value = GAME_CONFIG.FLYING_LEAD_GAP + Math.random() * GAME_CONFIG.FLYING_LEAD_SPREAD;
+        } else {
+          // A grounded obstacle may get a tight partner. PAIR_GAP sits well
+          // under a jump's reach, so a pair is always clearable in one jump —
+          // just harder to time.
+          const pairChance =
+            currentLevel > GAME_CONFIG.PAIR_START_LEVEL
+              ? Math.min((currentLevel - GAME_CONFIG.PAIR_START_LEVEL) * GAME_CONFIG.PAIR_CHANCE_PER_LEVEL, GAME_CONFIG.PAIR_CHANCE_MAX)
+              : 0;
+          if (Math.random() < pairChance) {
+            pairPending.value = 1;
+            distanceToNextSpawn.value = GAME_CONFIG.PAIR_GAP;
+          } else {
+            distanceToNextSpawn.value = minGap + Math.random() * (maxGap - minGap);
+          }
+        }
+      }
     }
 
     // --- Coins: move + spawn -------------------------------------------------
@@ -481,13 +521,23 @@ export function useGameEngine({
   const jump = useCallback(() => {
     runOnUI(() => {
       'worklet';
+      if (!running.value) return;
       // Each tap is a jump; up to MAX_JUMPS before landing (2 = double jump).
-      if (running.value && jumpsUsed.value < GAME_CONFIG.MAX_JUMPS) {
+      if (jumpsUsed.value < GAME_CONFIG.MAX_JUMPS) {
         velocityY.value = GAME_CONFIG.JUMP_VELOCITY;
         jumpsUsed.value += 1;
+        return;
+      }
+      // Jumps spent but still airborne: this tap used to do nothing. It is now
+      // a dash — slam down. Once per airtime, so it stays a decision rather
+      // than a mash. playerY < 0 means off the ground.
+      if (playerY.value < 0 && dashUsed.value === 0 && velocityY.value < GAME_CONFIG.DASH_VELOCITY) {
+        velocityY.value = GAME_CONFIG.DASH_VELOCITY;
+        dashUsed.value = 1;
+        runOnJS(onDash)();
       }
     })();
-  }, [velocityY, running, jumpsUsed]);
+  }, [velocityY, running, jumpsUsed, playerY, dashUsed, onDash]);
 
   const start = useCallback(() => {
     const initialWidth = width;
@@ -519,7 +569,9 @@ export function useGameEngine({
       combo.value = 0;
       comboTimer.value = 0;
       jumpsUsed.value = 0;
+      dashUsed.value = 0;
       nextElev.value = 0;
+      pairPending.value = 0;
       trail.value = new Array(TRAIL_LENGTH).fill(0);
 
       const pool = obstacles.value;
@@ -576,7 +628,9 @@ export function useGameEngine({
     combo,
     comboTimer,
     jumpsUsed,
+    dashUsed,
     nextElev,
+    pairPending,
     trail,
     obstacles,
     coins,

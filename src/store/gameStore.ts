@@ -55,6 +55,8 @@ interface GameStore {
   hasHydrated: boolean;
   /** Whether sound effects are muted (persisted). */
   muted: boolean;
+  /** Whether haptics/vibration is disabled (persisted). */
+  hapticsOff: boolean;
 
   // ---- Persisted meta-progression -----------------------------------------
   highScore: number;
@@ -120,6 +122,10 @@ interface GameStore {
   setHasHydrated: (value: boolean) => void;
   /** Toggle sound effects on/off. */
   toggleMute: () => void;
+  /** Toggle haptics on/off. */
+  toggleHaptics: () => void;
+  /** Open the settings screen. */
+  openSettings: () => void;
 }
 
 export const useGameStore = create<GameStore>()(
@@ -132,6 +138,7 @@ export const useGameStore = create<GameStore>()(
       runMaxCombo: 0,
       hasHydrated: false,
       muted: false,
+      hapticsOff: false,
 
       highScore: 0,
       bestLevel: 1,
@@ -300,6 +307,10 @@ export const useGameStore = create<GameStore>()(
       setHasHydrated: (value) => set({ hasHydrated: value }),
 
       toggleMute: () => set((s) => ({ muted: !s.muted })),
+
+      toggleHaptics: () => set((s) => ({ hapticsOff: !s.hapticsOff })),
+
+      openSettings: () => set({ gameState: 'settings' }),
     }),
     {
       name: 'georush-store',
@@ -325,6 +336,7 @@ export const useGameStore = create<GameStore>()(
         dailyProgress: s.dailyProgress,
         dailyClaimedMissions: s.dailyClaimedMissions,
         muted: s.muted,
+        hapticsOff: s.hapticsOff,
       }),
       onRehydrateStorage: () => (state) => {
         // Heal against bad/partial persisted data so defaults always exist.

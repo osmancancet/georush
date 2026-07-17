@@ -25,6 +25,15 @@ export const LEADERBOARD_ID = 'georush.highscore';
  *  answer it can show the player. */
 const AUTH_TIMEOUT_MS = 4000;
 
+/**
+ * Kill-switch, OFF for 1.2.0. The unsigned-archive → sign-at-export pipeline
+ * drops the Game Center entitlement from the signature (verified by dumping
+ * the shipped IPA: no com.apple.developer.game-center key), and GameKit calls
+ * from an unentitled binary froze the game the moment the sheet was requested.
+ * Re-enable only after the entitlement demonstrably survives signing.
+ */
+const GAMECENTER_ENABLED = false;
+
 export type PresentResult = 'ok' | 'unsupported' | 'failed';
 
 let authenticated = false;
@@ -41,7 +50,7 @@ export const leaderboard = {
    *  Go. Use this to decide whether to render leaderboard UI; it doesn't depend
    *  on the player having signed in. */
   get supported(): boolean {
-    return GameCenter != null;
+    return GAMECENTER_ENABLED && GameCenter != null;
   },
 
   /** True only when scores can actually be submitted right now. */
@@ -54,7 +63,7 @@ export const leaderboard = {
    * false rather than throwing if the player declines.
    */
   async init(): Promise<void> {
-    if (GameCenter == null) return; // Android / web / Expo Go
+    if (!GAMECENTER_ENABLED || GameCenter == null) return; // disabled / Android / web / Expo Go
     try {
       authenticated = await withTimeout(GameCenter.authenticate(), false);
     } catch {
@@ -81,7 +90,7 @@ export const leaderboard = {
    * view of the auth state is the only correct one.
    */
   async present(): Promise<PresentResult> {
-    if (GameCenter == null) return 'unsupported';
+    if (!GAMECENTER_ENABLED || GameCenter == null) return 'unsupported';
     try {
       await GameCenter.presentLeaderboard(LEADERBOARD_ID);
       return 'ok';

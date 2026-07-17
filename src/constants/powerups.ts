@@ -12,10 +12,12 @@ export const POWERUP = {
   SLOWMO: 2,
   DOUBLE: 3,
   GHOST: 4,
-  /** The one you must NOT grab. Strips every active power-up, steals coins,
-   *  shakes the screen. MUST stay the last index — the spawner rolls trap
-   *  separately and picks uniformly from the indices before it. */
+  /** Harmful block starts here — everything from TRAP onward is a "do NOT
+   *  grab" orb. The spawner rolls harmful separately and picks the good types
+   *  uniformly from the indices before TRAP. */
   TRAP: 5,
+  /** Speeds the world up for a few seconds. */
+  RUSH: 6,
 } as const;
 
 export interface PowerUpDef {
@@ -37,6 +39,7 @@ export const POWERUP_DEFS: PowerUpDef[] = [
   { color: '#FF3D8B', glow: '#FF3D8B', symbol: '✦', label: '2X', inner: 'rgba(255,255,255,0.92)' },
   { color: '#E8F6FF', glow: '#B8ECFF', symbol: '👻', label: 'GHOST', inner: 'rgba(255,255,255,0.92)' },
   { color: '#FF1744', glow: '#FF1744', symbol: '✖', label: 'TRAP', inner: '#12000A' },
+  { color: '#FF9100', glow: '#FF9100', symbol: '⏩', label: 'RUSH', inner: '#12000A' },
 ];
 
 export const POWERUP_COUNT = POWERUP_DEFS.length;
@@ -72,12 +75,19 @@ export const POWERUP_CONFIG = {
   /** Ghost: phase straight through obstacles. Short — it removes all risk. */
   GHOST_SECONDS: 4,
 
-  /** Trap orb: appears from this level, chance ramping to the cap. Grabbing it
-   *  clears every active power-up and steals coins — a rage element that also
-   *  breaks maxed players' invulnerability chains with a single mistake. */
+  /** Harmful orbs (TRAP + RUSH, split 50/50): appear from this level, chance
+   *  ramping to the cap. Rage elements that also break maxed players'
+   *  invulnerability chains with a single greedy grab. */
   TRAP_START_LEVEL: 12,
   TRAP_CHANCE_BASE: 0.1,
   TRAP_CHANCE_PER_LEVEL: 0.004,
   TRAP_CHANCE_MAX: 0.3,
+  /** Trap: clears every active power-up and steals this many coins. */
   TRAP_COIN_PENALTY: 15,
+
+  /** Rush: the world runs this much faster for RUSH_SECONDS. 1.3 keeps flying
+   *  obstacles marginally fair (air distance grows with speed, so bigger
+   *  factors would let a jump overshoot the flying lead gap). */
+  RUSH_SECONDS: 4,
+  RUSH_FACTOR: 1.3,
 } as const;

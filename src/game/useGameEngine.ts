@@ -38,6 +38,8 @@ export interface GameEngine {
   doubleTimer: SharedValue<number>;
   /** Seconds of ghost (phase through obstacles) remaining. */
   ghostTimer: SharedValue<number>;
+  /** Seconds of harmful RUSH speed-up remaining. */
+  rushTimer: SharedValue<number>;
   /** Current near-miss combo count (0 when inactive). */
   combo: SharedValue<number>;
   /** Live run score. Read by the HUD on the UI thread — never mirrored into
@@ -71,8 +73,6 @@ interface GameEngineOptions {
   onNearMiss: () => void;
   /** Fired once per level gain (JS thread) — for the level-up cue. */
   onLevelUp: () => void;
-  /** Fired when the player dashes (JS thread) — for sound/haptics only. */
-  onDash: () => void;
   /** The single JS crossing that matters: everything the run needs to persist,
    *  delivered once, at death. */
   onDeath: (stats: RunStats) => void;
@@ -122,7 +122,6 @@ export function useGameEngine({
   onShieldBreak,
   onNearMiss,
   onLevelUp,
-  onDash,
   onDeath,
 }: GameEngineOptions): GameEngine {
   const { width, groundY, playerLeft, playerSize } = layout;
@@ -146,8 +145,6 @@ export function useGameEngine({
   const distanceToNextPowerUp = useSharedValue<number>(POWERUP_CONFIG.INITIAL_GAP);
   /** Jumps performed since the player last touched the ground (for double jump). */
   const jumpsUsed = useSharedValue(0);
-  /** 1 once a dash has been spent this airtime; cleared on landing. */
-  const dashUsed = useSharedValue(0);
   /** Elevation to give the next obstacle that spawns (0 = ground, >0 = flying). */
   const nextElev = useSharedValue(0);
   /** How many tight chain followers are still due to spawn (1 = pair partner,
@@ -165,6 +162,7 @@ export function useGameEngine({
   const slowmoTimer = useSharedValue(0);
   const doubleTimer = useSharedValue(0);
   const ghostTimer = useSharedValue(0);
+  const rushTimer = useSharedValue(0);
   const combo = useSharedValue(0);
   const comboTimer = useSharedValue(0);
   const level = useSharedValue(1);
@@ -201,8 +199,10 @@ export function useGameEngine({
     if (slowmoTimer.value > 0) slowmoTimer.value = Math.max(0, slowmoTimer.value - dt);
     if (doubleTimer.value > 0) doubleTimer.value = Math.max(0, doubleTimer.value - dt);
     if (ghostTimer.value > 0) ghostTimer.value = Math.max(0, ghostTimer.value - dt);
+    if (rushTimer.value > 0) rushTimer.value = Math.max(0, rushTimer.value - dt);
     const slow = slowmoTimer.value > 0 ? POWERUP_CONFIG.SLOWMO_FACTOR : 1;
-    const moveStep = currentSpeed * dt * slow; // world movement (slowed by slow-mo)
+    const rush = rushTimer.value > 0 ? POWERUP_CONFIG.RUSH_FACTOR : 1;
+    const moveStep = currentSpeed * dt * slow * rush; // world movement (slow-mo and RUSH stack)
 
     // --- Player physics ------------------------------------------------------
     velocityY.value += GAME_CONFIG.GRAVITY * dt;
@@ -211,7 +211,6 @@ export function useGameEngine({
       playerY.value = 0;
       velocityY.value = 0;
       jumpsUsed.value = 0; // grounded again — refresh the (double) jump
-      dashUsed.value = 0; // and the dash
     }
     const playerCx = playerLeft + playerSize / 2;
     const playerCy = groundY - playerSize / 2 + playerY.value;
@@ -377,7 +376,11 @@ export function useGameEngine({
       for (let i = 0; i < puPool.length; i += 1) {
         if (!puPool[i].active) {
           puPool[i].type =
-            Math.random() < trapChance ? POWERUP.TRAP : Math.floor(Math.random() * GOOD_POWERUP_COUNT);
+            Math.random() < trapChance
+              ? Math.random() < 0.5
+                ? POWERUP.TRAP
+                : POWERUP.RUSH
+              : Math.floor(Math.random() * GOOD_POWERUP_COUNT);
           puPool[i].y =
             groundY - (POWERUP_CONFIG.HEIGHT_MIN + Math.random() * (POWERUP_CONFIG.HEIGHT_MAX - POWERUP_CONFIG.HEIGHT_MIN));
           puPool[i].x = width + POWERUP_CONFIG.RADIUS;
@@ -464,6 +467,9 @@ export function useGameEngine({
             withTiming(4, { duration: 40 }),
             withTiming(0, { duration: 40 }),
           );
+        } else if (p.type === POWERUP.RUSH) {
+          // The other bad grab: the world lurches faster for a few seconds.
+          rushTimer.value = POWERUP_CONFIG.RUSH_SECONDS;
         } else {
           if (p.type === POWERUP.SHIELD) shieldActive.value = powerConfig.shieldCharges;
           else if (p.type === POWERUP.MAGNET) magnetTimer.value = powerConfig.magnetSeconds;
@@ -583,23 +589,15 @@ export function useGameEngine({
   const jump = useCallback(() => {
     runOnUI(() => {
       'worklet';
-      if (!running.value) return;
       // Each tap is a jump; up to MAX_JUMPS before landing (2 = double jump).
-      if (jumpsUsed.value < GAME_CONFIG.MAX_JUMPS) {
+      // (A third-tap slam-down "dash" lived here briefly; the user played it
+      // and asked for it to go.)
+      if (running.value && jumpsUsed.value < GAME_CONFIG.MAX_JUMPS) {
         velocityY.value = GAME_CONFIG.JUMP_VELOCITY;
         jumpsUsed.value += 1;
-        return;
-      }
-      // Jumps spent but still airborne: this tap used to do nothing. It is now
-      // a dash — slam down. Once per airtime, so it stays a decision rather
-      // than a mash. playerY < 0 means off the ground.
-      if (playerY.value < 0 && dashUsed.value === 0 && velocityY.value < GAME_CONFIG.DASH_VELOCITY) {
-        velocityY.value = GAME_CONFIG.DASH_VELOCITY;
-        dashUsed.value = 1;
-        runOnJS(onDash)();
       }
     })();
-  }, [velocityY, running, jumpsUsed, playerY, dashUsed, onDash]);
+  }, [velocityY, running, jumpsUsed]);
 
   const start = useCallback(() => {
     const initialWidth = width;
@@ -628,10 +626,10 @@ export function useGameEngine({
       slowmoTimer.value = 0;
       doubleTimer.value = 0;
       ghostTimer.value = 0;
+      rushTimer.value = 0;
       combo.value = 0;
       comboTimer.value = 0;
       jumpsUsed.value = 0;
-      dashUsed.value = 0;
       nextElev.value = 0;
       chainPending.value = 0;
       trail.value = new Array(TRAIL_LENGTH).fill(0);
@@ -687,10 +685,10 @@ export function useGameEngine({
     slowmoTimer,
     doubleTimer,
     ghostTimer,
+    rushTimer,
     combo,
     comboTimer,
     jumpsUsed,
-    dashUsed,
     nextElev,
     chainPending,
     trail,
@@ -724,6 +722,7 @@ export function useGameEngine({
       slowmoTimer,
       doubleTimer,
       ghostTimer,
+      rushTimer,
       combo,
       score,
       runCoins,
@@ -748,6 +747,7 @@ export function useGameEngine({
       slowmoTimer,
       doubleTimer,
       ghostTimer,
+      rushTimer,
       combo,
       score,
       runCoins,

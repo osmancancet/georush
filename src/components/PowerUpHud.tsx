@@ -2,7 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 
-import { POWERUP, POWERUP_DEFS } from '../constants/powerups';
+import { POWERUP, POWERUP_CONFIG, POWERUP_DEFS } from '../constants/powerups';
 import type { PowerConfig } from '../constants/upgrades';
 
 interface PowerUpHudProps {
@@ -11,6 +11,8 @@ interface PowerUpHudProps {
   slowmoTimer: SharedValue<number>;
   doubleTimer: SharedValue<number>;
   ghostTimer: SharedValue<number>;
+  /** Harmful RUSH speed-up — shown so the player knows WHY the world lurched. */
+  rushTimer: SharedValue<number>;
   /** The player's *upgraded* durations. The bar has to drain against the real
    *  maximum — against the base constants an upgraded magnet sat full for
    *  seconds before it started moving. */
@@ -52,6 +54,7 @@ export function PowerUpHud({
   slowmoTimer,
   doubleTimer,
   ghostTimer,
+  rushTimer,
   powerConfig,
 }: PowerUpHudProps): React.ReactElement {
   const shieldStyle = useAnimatedStyle(() => ({ opacity: shieldActive.value > 0 ? 1 : 0 }));
@@ -85,6 +88,12 @@ export function PowerUpHud({
         duration={powerConfig.ghostSeconds}
         symbol={POWERUP_DEFS[POWERUP.GHOST].symbol}
         color={POWERUP_DEFS[POWERUP.GHOST].color}
+      />
+      <TimedChip
+        timer={rushTimer}
+        duration={POWERUP_CONFIG.RUSH_SECONDS}
+        symbol={POWERUP_DEFS[POWERUP.RUSH].symbol}
+        color={POWERUP_DEFS[POWERUP.RUSH].color}
       />
     </View>
   );

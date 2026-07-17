@@ -79,8 +79,8 @@ export function GameScreen(): React.ReactElement {
   }, []);
 
   const handlePowerUp = useCallback((type: number) => {
-    if (type === POWERUP.TRAP) {
-      // Grabbing the trap must FEEL like a mistake — heavy thud, no reward cue.
+    if (type === POWERUP.TRAP || type === POWERUP.RUSH) {
+      // Grabbing a harmful orb must FEEL like a mistake — heavy thud, no reward cue.
       haptics.heavy();
       sound.play('death');
       return;
@@ -101,11 +101,6 @@ export function GameScreen(): React.ReactElement {
 
   const handleLevelUp = useCallback(() => {
     sound.play('levelup');
-  }, []);
-
-  const handleDash = useCallback(() => {
-    haptics.medium();
-    sound.play('dash');
   }, []);
 
   const handleDeath = useCallback((stats: RunStats) => {
@@ -130,7 +125,6 @@ export function GameScreen(): React.ReactElement {
     onShieldBreak: handleShieldBreak,
     onNearMiss: handleNearMiss,
     onLevelUp: handleLevelUp,
-    onDash: handleDash,
     onDeath: handleDeath,
   });
 
@@ -239,6 +233,7 @@ export function GameScreen(): React.ReactElement {
         slowmoTimer={engine.slowmoTimer}
         doubleTimer={engine.doubleTimer}
         ghostTimer={engine.ghostTimer}
+        rushTimer={engine.rushTimer}
         powerConfig={powerConfig}
       />
       <LevelUpFlash level={engine.level} />

@@ -46,16 +46,6 @@ export const GAME_CONFIG = {
   // ---- Jump / aerial obstacles ----------------------------------------------
   /** How many times the player may jump before landing (2 = double jump). */
   MAX_JUMPS: 2,
-  /**
-   * Downward velocity of a dash, px/s. A tap made *after* the jumps are spent
-   * and while still airborne slams the player back down.
-   *
-   * This exists because the third tap was previously dead input, and because
-   * difficulty now scales through flying obstacles — which punish being in the
-   * air. The dash is the answer to them: it costs nothing to learn (players
-   * already tap again reflexively) and needs no gesture library.
-   */
-  DASH_VELOCITY: 2400,
   /** Chance the next obstacle spawns elevated ("flying") at level 1. */
   FLYING_CHANCE: 0.28,
   /**

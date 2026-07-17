@@ -10,7 +10,6 @@ import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-aud
 const SOURCES = {
   coin: require('../../assets/sfx/coin.m4a'),
   jump: require('../../assets/sfx/jump.m4a'),
-  dash: require('../../assets/sfx/dash.m4a'),
   powerup: require('../../assets/sfx/powerup.m4a'),
   combo: require('../../assets/sfx/combo.m4a'),
   levelup: require('../../assets/sfx/levelup.m4a'),
@@ -24,7 +23,6 @@ export type SfxName = keyof typeof SOURCES;
 const VOLUMES: Record<SfxName, number> = {
   coin: 0.55,
   jump: 0.4,
-  dash: 0.5,
   powerup: 0.7,
   combo: 0.6,
   levelup: 0.75,

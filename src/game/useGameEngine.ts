@@ -11,7 +11,7 @@ import {
 } from 'react-native-reanimated';
 
 import { GAME_CONFIG, MAX_FRAME_DT, OBSTACLE_SHAPE, COMBO_CONFIG } from '../constants/config';
-import { POWERUP, POWERUP_CONFIG, POWERUP_COUNT } from '../constants/powerups';
+import { POWERUP, POWERUP_CONFIG, GOOD_POWERUP_COUNT } from '../constants/powerups';
 import type { PowerConfig } from '../constants/upgrades';
 import type { GameLayout, ObstacleData, CoinData, PowerUpData, RunStats } from './types';
 
@@ -150,9 +150,10 @@ export function useGameEngine({
   const dashUsed = useSharedValue(0);
   /** Elevation to give the next obstacle that spawns (0 = ground, >0 = flying). */
   const nextElev = useSharedValue(0);
-  /** 1 when the next spawn is the tight partner of a pair (so the one after it
-   *  returns to a normal gap and can't chain into another pair). */
-  const pairPending = useSharedValue(0);
+  /** How many tight chain followers are still due to spawn (1 = pair partner,
+   *  2 = triple). Followers are grounded, size-clamped, and the spawn after the
+   *  last one is forced back to a normal gap so chains can never merge. */
+  const chainPending = useSharedValue(0);
   const running = useSharedValue(false);
   const trailTick = useSharedValue(0);
 
@@ -255,9 +256,17 @@ export function useGameEngine({
     }
     distanceToNextSpawn.value -= moveStep;
     if (distanceToNextSpawn.value <= 0) {
+      // Is the obstacle being placed a tight chain follower? Followers are
+      // size-clamped so a triple's worst-case span (82 + 2×56 + 2×165 = 524px)
+      // stays under the 569px single-jump reach at MAX_SPEED — always
+      // clearable, brutal to time.
+      const isChainFollower = chainPending.value > 0;
+      const memberMaxSize = isChainFollower
+        ? Math.min(maxSize, GAME_CONFIG.CHAIN_MEMBER_MAX_SIZE)
+        : maxSize;
       for (let i = 0; i < pool.length; i += 1) {
         if (!pool[i].active) {
-          pool[i].size = GAME_CONFIG.OBSTACLE_MIN_SIZE + Math.random() * (maxSize - GAME_CONFIG.OBSTACLE_MIN_SIZE);
+          pool[i].size = GAME_CONFIG.OBSTACLE_MIN_SIZE + Math.random() * (memberMaxSize - GAME_CONFIG.OBSTACLE_MIN_SIZE);
           pool[i].type = Math.random() < 0.5 ? OBSTACLE_SHAPE.RECTANGLE : OBSTACLE_SHAPE.TRIANGLE;
           pool[i].elev = nextElev.value;
           pool[i].x = width + pool[i].size;
@@ -269,17 +278,23 @@ export function useGameEngine({
       }
       // Decide the *next* obstacle now so we can guarantee a flying one always
       // gets a large lead gap (long enough for a jump to land first — fairness).
-      if (pairPending.value === 1) {
-        // We just spawned the tight partner. Force a normal spawn after it so a
-        // pair can never chain into a wall of obstacles.
-        pairPending.value = 0;
-        const nextFlying = Math.random() < GAME_CONFIG.FLYING_CHANCE;
-        nextElev.value = nextFlying ? GAME_CONFIG.FLYING_ELEV : 0;
-        distanceToNextSpawn.value = nextFlying
-          ? GAME_CONFIG.FLYING_LEAD_GAP + Math.random() * GAME_CONFIG.FLYING_LEAD_SPREAD
-          : minGap + Math.random() * (maxGap - minGap);
+      if (isChainFollower) {
+        chainPending.value -= 1;
+        if (chainPending.value > 0) {
+          // Mid-triple: one more grounded follower, still tight.
+          nextElev.value = 0;
+          distanceToNextSpawn.value = GAME_CONFIG.PAIR_GAP;
+        } else {
+          // Chain complete. Force a normal spawn so chains can never merge
+          // into a wall of obstacles.
+          const nextFlying = Math.random() < GAME_CONFIG.FLYING_CHANCE;
+          nextElev.value = nextFlying ? GAME_CONFIG.FLYING_ELEV : 0;
+          distanceToNextSpawn.value = nextFlying
+            ? GAME_CONFIG.FLYING_LEAD_GAP + Math.random() * GAME_CONFIG.FLYING_LEAD_SPREAD
+            : minGap + Math.random() * (maxGap - minGap);
+        }
       } else {
-        // Flying frequency and tight pairs are the two difficulty axes with
+        // Flying frequency and tight chains are the two difficulty axes with
         // headroom left; speed and gaps both cap out inside the first 30s.
         const flyingChance = Math.min(
           GAME_CONFIG.FLYING_CHANCE + (currentLevel - 1) * GAME_CONFIG.FLYING_CHANCE_PER_LEVEL,
@@ -290,15 +305,21 @@ export function useGameEngine({
         if (nextFlying) {
           distanceToNextSpawn.value = GAME_CONFIG.FLYING_LEAD_GAP + Math.random() * GAME_CONFIG.FLYING_LEAD_SPREAD;
         } else {
-          // A grounded obstacle may get a tight partner. PAIR_GAP sits well
-          // under a jump's reach, so a pair is always clearable in one jump —
-          // just harder to time.
-          const pairChance =
+          // A grounded obstacle may start a tight chain: a pair from
+          // PAIR_START_LEVEL, and deeper in, sometimes a triple.
+          const chainChance =
             currentLevel > GAME_CONFIG.PAIR_START_LEVEL
               ? Math.min((currentLevel - GAME_CONFIG.PAIR_START_LEVEL) * GAME_CONFIG.PAIR_CHANCE_PER_LEVEL, GAME_CONFIG.PAIR_CHANCE_MAX)
               : 0;
-          if (Math.random() < pairChance) {
-            pairPending.value = 1;
+          if (Math.random() < chainChance) {
+            const tripleChance =
+              currentLevel >= GAME_CONFIG.TRIPLE_START_LEVEL
+                ? Math.min(
+                    (currentLevel - GAME_CONFIG.TRIPLE_START_LEVEL) * GAME_CONFIG.TRIPLE_CHANCE_PER_LEVEL,
+                    GAME_CONFIG.TRIPLE_CHANCE_MAX,
+                  )
+                : 0;
+            chainPending.value = Math.random() < tripleChance ? 2 : 1;
             distanceToNextSpawn.value = GAME_CONFIG.PAIR_GAP;
           } else {
             distanceToNextSpawn.value = minGap + Math.random() * (maxGap - minGap);
@@ -343,9 +364,20 @@ export function useGameEngine({
     }
     distanceToNextPowerUp.value -= moveStep;
     if (distanceToNextPowerUp.value <= 0) {
+      // Trap odds ramp with level; the rest of the roll is uniform over the
+      // beneficial types only (TRAP is deliberately the last index).
+      const trapChance =
+        currentLevel >= POWERUP_CONFIG.TRAP_START_LEVEL
+          ? Math.min(
+              POWERUP_CONFIG.TRAP_CHANCE_BASE +
+                (currentLevel - POWERUP_CONFIG.TRAP_START_LEVEL) * POWERUP_CONFIG.TRAP_CHANCE_PER_LEVEL,
+              POWERUP_CONFIG.TRAP_CHANCE_MAX,
+            )
+          : 0;
       for (let i = 0; i < puPool.length; i += 1) {
         if (!puPool[i].active) {
-          puPool[i].type = Math.floor(Math.random() * POWERUP_COUNT);
+          puPool[i].type =
+            Math.random() < trapChance ? POWERUP.TRAP : Math.floor(Math.random() * GOOD_POWERUP_COUNT);
           puPool[i].y =
             groundY - (POWERUP_CONFIG.HEIGHT_MIN + Math.random() * (POWERUP_CONFIG.HEIGHT_MAX - POWERUP_CONFIG.HEIGHT_MIN));
           puPool[i].x = width + POWERUP_CONFIG.RADIUS;
@@ -353,9 +385,21 @@ export function useGameEngine({
           break;
         }
       }
+      // Late-game drought: without it, maxed Lucky floors the gap scale at
+      // 0.34 (an orb ~every second at MAX_SPEED) and the defensive orbs chain
+      // into near-permanent invulnerability — the game played itself. Upgrades
+      // are never nerfed; the world just stops raining orbs deep in a run.
+      const drought =
+        currentLevel > GAME_CONFIG.POWERUP_DROUGHT_START_LEVEL
+          ? Math.min(
+              1 + (currentLevel - GAME_CONFIG.POWERUP_DROUGHT_START_LEVEL) * GAME_CONFIG.POWERUP_DROUGHT_PER_LEVEL,
+              GAME_CONFIG.POWERUP_DROUGHT_MAX,
+            )
+          : 1;
       distanceToNextPowerUp.value =
         (POWERUP_CONFIG.MIN_GAP + Math.random() * (POWERUP_CONFIG.MAX_GAP - POWERUP_CONFIG.MIN_GAP)) *
-        powerConfig.powerupGapScale;
+        powerConfig.powerupGapScale *
+        drought;
     }
 
     // --- Magnet: pull nearby coins toward the player -------------------------
@@ -404,12 +448,30 @@ export function useGameEngine({
       const dy = p.y - playerCy;
       if (dx * dx + dy * dy <= puReachSq) {
         p.active = false;
-        if (p.type === POWERUP.SHIELD) shieldActive.value = powerConfig.shieldCharges;
-        else if (p.type === POWERUP.MAGNET) magnetTimer.value = powerConfig.magnetSeconds;
-        else if (p.type === POWERUP.SLOWMO) slowmoTimer.value = powerConfig.slowmoSeconds;
-        else if (p.type === POWERUP.DOUBLE) doubleTimer.value = powerConfig.doubleSeconds;
-        else if (p.type === POWERUP.GHOST) ghostTimer.value = powerConfig.ghostSeconds;
-        powerupsUsedCount.value += 1; // banked into the store at death
+        if (p.type === POWERUP.TRAP) {
+          // The one you shouldn't have grabbed: every active defence dies at
+          // once, some coins go with it, and the screen rattles. Not counted
+          // as a power-up used — it's a punishment, not a pickup.
+          shieldActive.value = 0;
+          magnetTimer.value = 0;
+          slowmoTimer.value = 0;
+          doubleTimer.value = 0;
+          ghostTimer.value = 0;
+          runCoins.value = Math.max(0, runCoins.value - POWERUP_CONFIG.TRAP_COIN_PENALTY);
+          shakeX.value = withSequence(
+            withTiming(7, { duration: 40 }),
+            withTiming(-6, { duration: 40 }),
+            withTiming(4, { duration: 40 }),
+            withTiming(0, { duration: 40 }),
+          );
+        } else {
+          if (p.type === POWERUP.SHIELD) shieldActive.value = powerConfig.shieldCharges;
+          else if (p.type === POWERUP.MAGNET) magnetTimer.value = powerConfig.magnetSeconds;
+          else if (p.type === POWERUP.SLOWMO) slowmoTimer.value = powerConfig.slowmoSeconds;
+          else if (p.type === POWERUP.DOUBLE) doubleTimer.value = powerConfig.doubleSeconds;
+          else if (p.type === POWERUP.GHOST) ghostTimer.value = powerConfig.ghostSeconds;
+          powerupsUsedCount.value += 1; // banked into the store at death
+        }
         runOnJS(onPowerUp)(p.type);
       }
     }
@@ -571,7 +633,7 @@ export function useGameEngine({
       jumpsUsed.value = 0;
       dashUsed.value = 0;
       nextElev.value = 0;
-      pairPending.value = 0;
+      chainPending.value = 0;
       trail.value = new Array(TRAIL_LENGTH).fill(0);
 
       const pool = obstacles.value;
@@ -630,7 +692,7 @@ export function useGameEngine({
     jumpsUsed,
     dashUsed,
     nextElev,
-    pairPending,
+    chainPending,
     trail,
     obstacles,
     coins,

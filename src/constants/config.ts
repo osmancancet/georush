@@ -72,7 +72,7 @@ export const GAME_CONFIG = {
   FLYING_CHANCE_PER_LEVEL: 0.009,
   /** Ceiling on flying-obstacle frequency. Above this the ground stops mattering
    *  and the game turns into a different (worse) game. */
-  FLYING_CHANCE_MAX: 0.52,
+  FLYING_CHANCE_MAX: 0.58,
 
   /**
    * Tight pairs: the second difficulty axis with real headroom.
@@ -85,10 +85,37 @@ export const GAME_CONFIG = {
   PAIR_START_LEVEL: 10,
   /** Added chance of a tight pair per level past PAIR_START_LEVEL. */
   PAIR_CHANCE_PER_LEVEL: 0.018,
-  PAIR_CHANCE_MAX: 0.4,
+  PAIR_CHANCE_MAX: 0.5,
   /** Gap inside a pair, in px. Deliberately far below a jump's 569px reach so a
    *  pair is always clearable in one jump — harder to time, never a coin flip. */
   PAIR_GAP: 165,
+
+  /**
+   * Triples — the deep-endgame rage element. From TRIPLE_START_LEVEL a chain
+   * may be three obstacles instead of two. Members are clamped to
+   * CHAIN_MEMBER_MAX_SIZE so the worst-case span is 3×56 + 2×165 = 498px,
+   * under the 569px single-jump reach at MAX_SPEED: always clearable, brutal
+   * to time. (Unclamped 82px members would span 576px — an impossible spawn.)
+   */
+  TRIPLE_START_LEVEL: 35,
+  TRIPLE_CHANCE_PER_LEVEL: 0.012,
+  TRIPLE_CHANCE_MAX: 0.25,
+  CHAIN_MEMBER_MAX_SIZE: 56,
+
+  /**
+   * Power-up drought — why maxed players stopped dying.
+   *
+   * At luck L6 the spawn-gap scale bottoms out at 0.34: an orb every 510–952px,
+   * ~one per second at MAX_SPEED. Three of the five orb types are defensive
+   * (shield 6 hits, ghost 10s, slow-mo 15s at max upgrades), so invulnerability
+   * chained back-to-back and the game played itself. Purchased upgrades are
+   * never nerfed; instead the late game widens the gaps back out — at the cap,
+   * a maxed player's orb cadence lands near the un-upgraded baseline. Their
+   * upgrades still make every orb stronger; orbs just stop raining.
+   */
+  POWERUP_DROUGHT_START_LEVEL: 25,
+  POWERUP_DROUGHT_PER_LEVEL: 0.035,
+  POWERUP_DROUGHT_MAX: 2.6,
   /** Bottom elevation of a flying obstacle above the ground, in px. High enough
    *  that a grounded player passes safely under it — jumping into it is the risk. */
   FLYING_ELEV: 62,
@@ -113,7 +140,7 @@ export const GAME_CONFIG = {
   /** Absolute ceiling on obstacle size so a jump can always clear it, in px. */
   OBSTACLE_SIZE_CEILING: 82,
   /** Highest level the difficulty curve keeps ramping to. */
-  MAX_LEVEL: 50,
+  MAX_LEVEL: 100,
 
   // ---- Scoring --------------------------------------------------------------
   /** Points accrued per second of survival. */

@@ -12,6 +12,10 @@ export const POWERUP = {
   SLOWMO: 2,
   DOUBLE: 3,
   GHOST: 4,
+  /** The one you must NOT grab. Strips every active power-up, steals coins,
+   *  shakes the screen. MUST stay the last index — the spawner rolls trap
+   *  separately and picks uniformly from the indices before it. */
+  TRAP: 5,
 } as const;
 
 export interface PowerUpDef {
@@ -19,18 +23,25 @@ export interface PowerUpDef {
   glow: string;
   symbol: string;
   label: string;
+  /** Core dot colour. Good orbs have a bright core; the trap's is near-black —
+   *  the "hollow centre" is what reads as *bad* at 820px/s, where hue alone
+   *  (red trap vs pink 2X) would not. */
+  inner: string;
 }
 
 /** Indexed by the numeric type tag above. */
 export const POWERUP_DEFS: PowerUpDef[] = [
-  { color: '#00E5FF', glow: '#00E5FF', symbol: '🛡', label: 'SHIELD' },
-  { color: '#FFD740', glow: '#FFD740', symbol: '🧲', label: 'MAGNET' },
-  { color: '#A66CFF', glow: '#A66CFF', symbol: '⏱', label: 'SLOW' },
-  { color: '#FF3D8B', glow: '#FF3D8B', symbol: '✦', label: '2X' },
-  { color: '#E8F6FF', glow: '#B8ECFF', symbol: '👻', label: 'GHOST' },
+  { color: '#00E5FF', glow: '#00E5FF', symbol: '🛡', label: 'SHIELD', inner: 'rgba(255,255,255,0.92)' },
+  { color: '#FFD740', glow: '#FFD740', symbol: '🧲', label: 'MAGNET', inner: 'rgba(255,255,255,0.92)' },
+  { color: '#A66CFF', glow: '#A66CFF', symbol: '⏱', label: 'SLOW', inner: 'rgba(255,255,255,0.92)' },
+  { color: '#FF3D8B', glow: '#FF3D8B', symbol: '✦', label: '2X', inner: 'rgba(255,255,255,0.92)' },
+  { color: '#E8F6FF', glow: '#B8ECFF', symbol: '👻', label: 'GHOST', inner: 'rgba(255,255,255,0.92)' },
+  { color: '#FF1744', glow: '#FF1744', symbol: '✖', label: 'TRAP', inner: '#12000A' },
 ];
 
 export const POWERUP_COUNT = POWERUP_DEFS.length;
+/** How many of the leading indices are beneficial (everything before TRAP). */
+export const GOOD_POWERUP_COUNT = POWERUP.TRAP;
 
 export const POWERUP_CONFIG = {
   RADIUS: 21,
@@ -60,4 +71,13 @@ export const POWERUP_CONFIG = {
 
   /** Ghost: phase straight through obstacles. Short — it removes all risk. */
   GHOST_SECONDS: 4,
+
+  /** Trap orb: appears from this level, chance ramping to the cap. Grabbing it
+   *  clears every active power-up and steals coins — a rage element that also
+   *  breaks maxed players' invulnerability chains with a single mistake. */
+  TRAP_START_LEVEL: 12,
+  TRAP_CHANCE_BASE: 0.1,
+  TRAP_CHANCE_PER_LEVEL: 0.004,
+  TRAP_CHANCE_MAX: 0.3,
+  TRAP_COIN_PENALTY: 15,
 } as const;

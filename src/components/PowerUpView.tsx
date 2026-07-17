@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 
 import { POWERUP_CONFIG, POWERUP_DEFS } from '../constants/powerups';
@@ -32,9 +32,19 @@ function PowerUpViewComponent({ index, powerups }: PowerUpViewProps): React.Reac
     };
   });
 
+  // The core colour is type-driven too: good orbs have a bright core, the trap
+  // a near-black one — the "hollow centre" is what reads as *bad* at speed.
+  // Animated (not static) because pooled slots change type when recycled.
+  const innerStyle = useAnimatedStyle(() => {
+    const p = powerups.value[index];
+    if (!p.active) return { opacity: 0 };
+    const def = POWERUP_DEFS[p.type] ?? POWERUP_DEFS[0];
+    return { opacity: 1, backgroundColor: def.inner };
+  });
+
   return (
     <Animated.View style={[styles.orb, style]}>
-      <View style={styles.inner} />
+      <Animated.View style={[styles.inner, innerStyle]} />
     </Animated.View>
   );
 }
@@ -64,6 +74,5 @@ const styles = StyleSheet.create({
     width: R * 0.7,
     height: R * 0.7,
     borderRadius: R * 0.35,
-    backgroundColor: 'rgba(255,255,255,0.92)',
   },
 });

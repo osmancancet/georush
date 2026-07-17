@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, useWindowDimensions } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 
 import { GAME_CONFIG } from '../constants/config';
-import { POWERUP_CONFIG } from '../constants/powerups';
+import { POWERUP, POWERUP_CONFIG } from '../constants/powerups';
 import { COLORS } from '../constants/theme';
 import { themeForLevel, THEME_BACKGROUNDS, THEME_FLOORS } from '../constants/themes';
 import { getSkin } from '../constants/skins';
@@ -78,7 +78,13 @@ export function GameScreen(): React.ReactElement {
     sound.play('coin');
   }, []);
 
-  const handlePowerUp = useCallback((_type: number) => {
+  const handlePowerUp = useCallback((type: number) => {
+    if (type === POWERUP.TRAP) {
+      // Grabbing the trap must FEEL like a mistake — heavy thud, no reward cue.
+      haptics.heavy();
+      sound.play('death');
+      return;
+    }
     haptics.success();
     sound.play('powerup');
   }, []);
@@ -196,6 +202,17 @@ export function GameScreen(): React.ReactElement {
           color={skin.glow}
           shape={skin.shape}
         />
+        {/* The shield aura renders UNDER the player: it's a slightly larger
+            filled silhouette, and the body covering its centre is what turns
+            it into an outline in the player's own shape. */}
+        <ShieldRing
+          playerY={engine.playerY}
+          shieldActive={engine.shieldActive}
+          groundY={layout.groundY}
+          left={layout.playerLeft}
+          size={layout.playerSize}
+          shape={skin.shape}
+        />
         <Player
           playerY={engine.playerY}
           ghostTimer={engine.ghostTimer}
@@ -205,13 +222,6 @@ export function GameScreen(): React.ReactElement {
           color={skin.color}
           glow={skin.glow}
           shape={skin.shape}
-        />
-        <ShieldRing
-          playerY={engine.playerY}
-          shieldActive={engine.shieldActive}
-          groundY={layout.groundY}
-          left={layout.playerLeft}
-          size={layout.playerSize}
         />
 
         <Animated.View style={[styles.floor, { top: layout.groundY }, floorStyle]} pointerEvents="none" />

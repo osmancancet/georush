@@ -80,21 +80,11 @@ export function MenuScreen(): React.ReactElement {
   };
 
   const onLeaderboard = () => {
-    sound.play('button');
+    haptics.light();
     void (async () => {
       const result = await leaderboard.present();
-      if (result === 'ok' || result === 'unsupported') return;
-      // Anything else has to be said out loud. Apple only runs its
-      // authentication handler once per launch, so a signed-out player can't be
-      // re-prompted from here — telling them where to fix it is all we can do,
-      // and it beats a button that appears broken.
-      Alert.alert(
-        result === 'not-signed-in' ? 'Game Center kapalı' : 'Sıralama açılamadı',
-        result === 'not-signed-in'
-          ? 'Sıralamayı görmek için Game Center’a giriş yap:\nAyarlar → Game Center.\nSonra oyunu yeniden başlat.'
-          : 'Şu an bağlanılamadı. İnternetini kontrol edip tekrar dene.',
-        [{ text: 'Tamam' }],
-      );
+      if (result !== 'failed') return;
+      Alert.alert('Sıralama açılamadı', 'Şu an bağlanılamadı. Tekrar dene.', [{ text: 'Tamam' }]);
     })();
   };
 

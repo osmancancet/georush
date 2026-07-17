@@ -25,7 +25,7 @@ export const LEADERBOARD_ID = 'georush.highscore';
  *  answer it can show the player. */
 const AUTH_TIMEOUT_MS = 4000;
 
-export type PresentResult = 'ok' | 'unsupported' | 'not-signed-in' | 'failed';
+export type PresentResult = 'ok' | 'unsupported' | 'failed';
 
 let authenticated = false;
 
@@ -72,21 +72,17 @@ export const leaderboard = {
   },
 
   /**
-   * Show Apple's native leaderboard UI.
+   * Show Apple's native leaderboard UI — unconditionally.
    *
-   * Returns *why* it failed rather than a bare false: a button that silently
-   * does nothing reads as broken, and "you're not signed in to Game Center" is
-   * something only the player can fix.
+   * No auth pre-check on purpose: GKLocalPlayer.isAuthenticated stays false
+   * until relaunch after a Settings sign-in, so checking it ourselves told
+   * signed-in players they weren't ("giriş yapılsa bile giriş yap uyarısı").
+   * The Game Center sheet renders Apple's own sign-in UI when needed; Apple's
+   * view of the auth state is the only correct one.
    */
   async present(): Promise<PresentResult> {
     if (GameCenter == null) return 'unsupported';
     try {
-      if (!authenticated) {
-        // Re-check rather than re-authenticate: the player may have signed in
-        // via Settings since launch, in which case this flips to true for free.
-        authenticated = await withTimeout(GameCenter.isAuthenticated(), false);
-      }
-      if (!authenticated) return 'not-signed-in';
       await GameCenter.presentLeaderboard(LEADERBOARD_ID);
       return 'ok';
     } catch {

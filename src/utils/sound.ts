@@ -33,6 +33,16 @@ const VOLUMES: Record<SfxName, number> = {
   button: 0.5,
 };
 
+/**
+ * Master kill-switch. OFF at the user's direction: sound correlated with frame
+ * stutter on their device across two fix attempts (cold audio-session
+ * reactivation, then the zone-change React commit), and they chose to ship
+ * without audio rather than iterate again. With this false, init() never
+ * creates a single player and play() is a pure no-op — zero native audio work.
+ * Re-enabling is this one flag.
+ */
+const SOUND_ENABLED = false;
+
 const players: Partial<Record<SfxName, AudioPlayer>> = {};
 const lastPlayed: Partial<Record<SfxName, number>> = {};
 /** Min ms between two plays of the SAME sound — collapses bursts (e.g. a 3-coin
@@ -44,7 +54,7 @@ let muted = false;
 export const sound = {
   /** Preload all SFX. Call once at app start. Safe to call more than once. */
   async init(): Promise<void> {
-    if (ready) return;
+    if (!SOUND_ENABLED || ready) return;
     try {
       await setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: false });
       (Object.keys(SOURCES) as SfxName[]).forEach((key) => {

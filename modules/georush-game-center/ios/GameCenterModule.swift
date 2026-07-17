@@ -76,10 +76,10 @@ public class GameCenterModule: Module {
 
     AsyncFunction("presentLeaderboard") { (leaderboardID: String, promise: Promise) in
       DispatchQueue.main.async {
-        guard GKLocalPlayer.local.isAuthenticated else {
-          promise.reject("NOT_AUTHENTICATED", "Game Center is not signed in")
-          return
-        }
+        // Deliberately NO isAuthenticated guard. GKLocalPlayer.isAuthenticated
+        // stays false until the app is relaunched after a Settings sign-in, so
+        // gating on it told signed-in players they weren't — the sheet itself
+        // shows Apple's own sign-in UI when needed, which is always right.
         guard let top = Self.topViewController() else {
           promise.reject("NO_VIEW_CONTROLLER", "No view controller available to present from")
           return

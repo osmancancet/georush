@@ -6,7 +6,6 @@ import Constants from 'expo-constants';
 import { COLORS, SPACING, TYPO } from '../constants/theme';
 import { useGameStore } from '../store/gameStore';
 import { haptics } from '../utils/haptics';
-import { sound } from '../utils/sound';
 import { leaderboard } from '../utils/leaderboard';
 
 const PRIVACY_URL = 'https://osmancancet.github.io/georush-privacy/';
@@ -50,22 +49,13 @@ function ActionRow({ label, desc, onPress }: { label: string; desc: string; onPr
 }
 
 export function SettingsScreen(): React.ReactElement {
-  const muted = useGameStore((s) => s.muted);
   const hapticsOff = useGameStore((s) => s.hapticsOff);
-  const toggleMute = useGameStore((s) => s.toggleMute);
   const toggleHaptics = useGameStore((s) => s.toggleHaptics);
   const goToMenu = useGameStore((s) => s.goToMenu);
 
   const onBack = () => {
-    sound.play('button');
+    haptics.light();
     goToMenu();
-  };
-
-  const onSound = () => {
-    // Toggle first, then play through the *new* state so enabling sound gives
-    // instant confirmation and disabling it goes quiet immediately.
-    toggleMute();
-    if (muted) sound.play('button'); // was muted, now on
   };
 
   const onHaptics = () => {
@@ -74,17 +64,15 @@ export function SettingsScreen(): React.ReactElement {
   };
 
   const onLeaderboard = () => {
-    sound.play('button');
+    haptics.light();
     void (async () => {
       const result = await leaderboard.present();
       if (result === 'ok') return;
       Alert.alert(
-        result === 'unsupported' ? 'Kullanılamıyor' : result === 'not-signed-in' ? 'Game Center kapalı' : 'Açılamadı',
+        result === 'unsupported' ? 'Kullanılamıyor' : 'Açılamadı',
         result === 'unsupported'
           ? 'Sıralama bu cihazda kullanılamıyor.'
-          : result === 'not-signed-in'
-            ? 'Sıralamayı görmek için Game Center’a giriş yap:\nAyarlar → Game Center. Sonra oyunu yeniden başlat.'
-            : 'Şu an bağlanılamadı. İnternetini kontrol edip tekrar dene.',
+          : 'Şu an bağlanılamadı. İnternetini kontrol edip tekrar dene.',
         [{ text: 'Tamam' }],
       );
     })();
@@ -102,7 +90,6 @@ export function SettingsScreen(): React.ReactElement {
 
       <View style={styles.list}>
         <Text style={styles.section}>GAME</Text>
-        <Toggle label="Sound" desc="Sound effects" value={!muted} onToggle={onSound} />
         <Toggle label="Vibration" desc="Haptic feedback" value={!hapticsOff} onToggle={onHaptics} />
 
         {leaderboard.supported ? (
@@ -117,7 +104,7 @@ export function SettingsScreen(): React.ReactElement {
           label="Privacy Policy"
           desc="How your data is handled"
           onPress={() => {
-            sound.play('button');
+            haptics.light();
             void Linking.openURL(PRIVACY_URL).catch(() => {});
           }}
         />

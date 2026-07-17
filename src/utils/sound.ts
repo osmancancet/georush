@@ -46,7 +46,10 @@ export const sound = {
     try {
       await setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: false });
       (Object.keys(SOURCES) as SfxName[]).forEach((key) => {
-        const p = createAudioPlayer(SOURCES[key]);
+        // keepAudioSessionActive: without it iOS deactivates the audio session
+        // ~100ms after each SFX ends, so the *next* play pays a cold
+        // AVAudioSession.setActive — a synchronous JS-thread stall mid-run.
+        const p = createAudioPlayer(SOURCES[key], { keepAudioSessionActive: true });
         p.volume = VOLUMES[key];
         players[key] = p;
       });

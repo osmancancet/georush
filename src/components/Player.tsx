@@ -33,8 +33,15 @@ export function Player({ playerY, groundY, left, size, color, glow, shape }: Pla
   if (shape === 'triangle') {
     const half = size / 2;
     return (
+      // shouldRasterizeIOS: the triangle is drawn with borders over a
+      // transparent background, so its glow can't use a cached shadowPath and
+      // iOS would re-render the shadow offscreen on every frame. Size is fixed
+      // for the whole run and only translateY animates, so the raster cache
+      // stays valid and the glow is unchanged. (The solid shapes below keep an
+      // opaque background, which already gets the cheap shadowPath.)
       <Animated.View
         pointerEvents="none"
+        shouldRasterizeIOS
         style={[
           styles.triangle,
           {

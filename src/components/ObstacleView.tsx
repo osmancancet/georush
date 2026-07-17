@@ -24,8 +24,13 @@ interface ObstacleViewProps {
 function ObstacleViewComponent({ index, obstacles, groundY }: ObstacleViewProps): React.ReactElement {
   const containerStyle = useAnimatedStyle(() => {
     const o = obstacles.value[index];
+    // Scalar-only when idle so Reanimated's shallow bail-out applies — a fresh
+    // `transform` array never compares equal and would push a native update
+    // every frame for an off-screen slot. (rectStyle/triangleStyle below already
+    // return scalars only, so they bail out on their own.)
+    if (!o.active) return { opacity: 0 };
     return {
-      opacity: o.active ? 1 : 0,
+      opacity: 1,
       // elev lifts "flying" obstacles above the ground line.
       transform: [{ translateX: o.x }, { translateY: -(o.size + o.elev) }],
     };
@@ -54,7 +59,12 @@ function ObstacleViewComponent({ index, obstacles, groundY }: ObstacleViewProps)
   return (
     <Animated.View style={[styles.container, { top: groundY }, containerStyle]}>
       <Animated.View style={[styles.rectangle, rectStyle]} />
-      <Animated.View style={[styles.triangle, triangleStyle]} />
+      {/* shouldRasterizeIOS: a shadow over a transparent background can't get a
+          cached shadowPath (RCTViewComponentView sets shadowPath = nil), so iOS
+          re-renders the glow offscreen on every redraw. Rasterizing caches it —
+          the size only changes when the slot is recycled off-screen, while the
+          per-frame translate reuses the cache. The glow stays pixel-identical. */}
+      <Animated.View shouldRasterizeIOS style={[styles.triangle, triangleStyle]} />
     </Animated.View>
   );
 }

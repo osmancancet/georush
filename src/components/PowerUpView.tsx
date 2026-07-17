@@ -17,10 +17,15 @@ interface PowerUpViewProps {
 function PowerUpViewComponent({ index, powerups }: PowerUpViewProps): React.ReactElement {
   const style = useAnimatedStyle(() => {
     const p = powerups.value[index];
+    // Scalar-only while idle so Reanimated's shallow bail-out applies; orbs are
+    // rare, so these slots sit inactive nearly all the time. (Colour lives in
+    // here rather than a static style because `type` is only known on the UI
+    // thread — it changes when a slot is recycled.)
+    if (!p.active) return { opacity: 0 };
     const r = POWERUP_CONFIG.RADIUS;
     const def = POWERUP_DEFS[p.type] ?? POWERUP_DEFS[0];
     return {
-      opacity: p.active ? 1 : 0,
+      opacity: 1,
       backgroundColor: def.color,
       shadowColor: def.glow,
       transform: [{ translateX: p.x - r }, { translateY: p.y - r }],

@@ -7,6 +7,7 @@ import {
   withTiming,
   withSequence,
   type SharedValue,
+  type FrameInfo,
 } from 'react-native-reanimated';
 
 import { GAME_CONFIG, MAX_FRAME_DT, OBSTACLE_SHAPE, SCORE_SYNC_INTERVAL, COMBO_CONFIG } from '../constants/config';
@@ -108,9 +109,14 @@ export function useGameEngine({
 
   const playerY = useSharedValue(0);
   const velocityY = useSharedValue(0);
-  const obstacles = useSharedValue<ObstacleData[]>(createObstaclePool(width));
-  const coins = useSharedValue<CoinData[]>(createCoinPool(width));
-  const powerups = useSharedValue<PowerUpData[]>(createPowerUpPool(width));
+  // useSharedValue only reads its argument on the first render, so building the
+  // pools inline allocated 23 objects on every render and threw them all away.
+  const initialObstacles = useMemo(() => createObstaclePool(width), [width]);
+  const initialCoins = useMemo(() => createCoinPool(width), [width]);
+  const initialPowerUps = useMemo(() => createPowerUpPool(width), [width]);
+  const obstacles = useSharedValue<ObstacleData[]>(initialObstacles);
+  const coins = useSharedValue<CoinData[]>(initialCoins);
+  const powerups = useSharedValue<PowerUpData[]>(initialPowerUps);
   const trail = useSharedValue<number[]>(new Array(TRAIL_LENGTH).fill(0));
   const speed = useSharedValue<number>(GAME_CONFIG.BASE_SPEED);
   const score = useSharedValue(0);
@@ -135,7 +141,12 @@ export function useGameEngine({
   const combo = useSharedValue(0);
   const comboTimer = useSharedValue(0);
 
-  const frame = useFrameCallback((info) => {
+  // Memoized so its identity is stable across renders. Without this the worklets
+  // plugin builds a fresh closure on every render, useFrameCallback's
+  // `useEffect([callback])` tears the loop down and re-registers it, and the
+  // re-registered callback reports `timeSincePreviousFrame: null` — so the next
+  // frame integrates at the 16.67ms fallback below and the world visibly jerks.
+  const frameCallback = useCallback((info: FrameInfo) => {
     'worklet';
     if (!running.value) return;
 
@@ -415,7 +426,11 @@ export function useGameEngine({
       frameTick.value = 0;
       runOnJS(onScore)(Math.floor(score.value));
     }
-  }, false);
+    // Shared values are stable refs, so only the layout/config/callback props
+    // below can legitimately change the loop's behaviour.
+  }, [width, groundY, playerLeft, playerSize, powerConfig, onScore, onCoin, onPowerUp, onShieldBreak, onNearMiss, onComboReset, onDeath]);
+
+  const frame = useFrameCallback(frameCallback, false);
 
   const jump = useCallback(() => {
     runOnUI(() => {

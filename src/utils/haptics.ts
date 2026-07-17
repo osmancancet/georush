@@ -3,8 +3,19 @@ import * as Haptics from 'expo-haptics';
 /**
  * Thin, crash-proof wrapper around expo-haptics. Every call is fire-and-forget
  * and swallows errors so unsupported platforms (web / some emulators) are no-ops.
+ *
+ * Each kind is throttled: a 3-coin cluster is consumed in ~230ms, and three
+ * Taptic pulses that close together read as mush anyway — one crisp tick feels
+ * better and keeps the native calls off the frame budget. Mirrors the same
+ * guard `sound.ts` uses for playback.
  */
-function safe(run: () => Promise<unknown>): void {
+const THROTTLE_MS = 60;
+const lastFired: Record<string, number> = {};
+
+function safe(kind: string, run: () => Promise<unknown>): void {
+  const now = Date.now();
+  if (now - (lastFired[kind] ?? 0) < THROTTLE_MS) return;
+  lastFired[kind] = now;
   try {
     run().catch(() => {});
   } catch {
@@ -13,8 +24,8 @@ function safe(run: () => Promise<unknown>): void {
 }
 
 export const haptics = {
-  light: () => safe(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)),
-  medium: () => safe(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)),
-  heavy: () => safe(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy)),
-  success: () => safe(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)),
+  light: () => safe('light', () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)),
+  medium: () => safe('medium', () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)),
+  heavy: () => safe('heavy', () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy)),
+  success: () => safe('success', () => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)),
 };

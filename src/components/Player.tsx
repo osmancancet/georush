@@ -7,6 +7,8 @@ import type { SkinShape } from '../constants/skins';
 interface PlayerProps {
   /** Vertical offset shared value (0 at rest, negative = airborne). */
   playerY: SharedValue<number>;
+  /** Seconds of ghost remaining — the body fades while phasing. */
+  ghostTimer: SharedValue<number>;
   /** Ground baseline Y (the player's bottom edge sits here at rest). */
   groundY: number;
   /** Left edge X. */
@@ -23,12 +25,23 @@ interface PlayerProps {
 
 /** The geometric hero. Pure presentation — physics live in the engine. The
  *  shape is cosmetic only; collision always uses the square size×size box. */
-export function Player({ playerY, groundY, left, size, color, glow, shape }: PlayerProps): React.ReactElement {
+export function Player({ playerY, ghostTimer, groundY, left, size, color, glow, shape }: PlayerProps): React.ReactElement {
   // A diamond is just the square body rotated 45°.
   const rotate = shape === 'diamond' ? '45deg' : '0deg';
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: playerY.value }, { rotate }],
-  }));
+  const animatedStyle = useAnimatedStyle(() => {
+    // Phasing has to be legible from the body itself, not just a HUD chip: while
+    // Ghost is up the player passes through obstacles, and a solid body sailing
+    // through a wall reads as a collision bug rather than a power-up. The last
+    // second pulses so the effect visibly runs out instead of just ending.
+    let opacity = 1;
+    if (ghostTimer.value > 0) {
+      opacity = ghostTimer.value < 1 ? 0.4 + 0.35 * Math.abs(Math.sin(ghostTimer.value * 12)) : 0.4;
+    }
+    return {
+      opacity,
+      transform: [{ translateY: playerY.value }, { rotate }],
+    };
+  });
 
   if (shape === 'triangle') {
     const half = size / 2;

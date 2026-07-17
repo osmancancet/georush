@@ -188,6 +188,7 @@ export function GameScreen(): React.ReactElement {
         />
         <Player
           playerY={engine.playerY}
+          ghostTimer={engine.ghostTimer}
           groundY={layout.groundY}
           left={layout.playerLeft}
           size={layout.playerSize}

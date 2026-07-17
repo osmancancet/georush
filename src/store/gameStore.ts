@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import type { GameState } from '../game/types';
+import type { GameState, RunStats } from '../game/types';
 import { levelForScore, DAILY_REWARD } from '../constants/config';
 import { SKINS, DEFAULT_SKIN_ID, getSkin } from '../constants/skins';
 import { ACHIEVEMENTS, isComplete, type AchievementStats } from '../constants/achievements';
@@ -14,6 +14,33 @@ import {
   type UpgradeLevels,
 } from '../constants/upgrades';
 import { pickDailyMissions, MISSION_BY_ID } from '../constants/dailyMissions';
+
+/**
+ * AsyncStorage with redundant writes dropped.
+ *
+ * zustand's `persist` calls `setItem` after EVERY `set()` — `partialize` picks
+ * *what* gets written, not *whether* a write happens. So screen navigation, and
+ * any session-only `set` someone adds later, would each pay a native SQLite
+ * write for a byte-identical blob. Skipping those is free and provably safe,
+ * and it permanently guards the hot path against a regression.
+ *
+ * Deliberately NOT a debounce: a debounce delays writes and opens a window
+ * where a backgrounded app loses a purchase. This never delays a write — it
+ * only drops ones that would change nothing — so it cannot lose data.
+ */
+let lastWritten: string | null = null;
+const dedupedStorage = {
+  getItem: (name: string) => AsyncStorage.getItem(name),
+  setItem: async (name: string, value: string) => {
+    if (value === lastWritten) return;
+    lastWritten = value;
+    await AsyncStorage.setItem(name, value);
+  },
+  removeItem: async (name: string) => {
+    lastWritten = null;
+    await AsyncStorage.removeItem(name);
+  },
+};
 import { todayKey, yesterdayKey } from '../utils/date';
 
 interface GameStore {
@@ -53,17 +80,19 @@ interface GameStore {
 
   // ---- Run lifecycle ------------------------------------------------------
   startGame: () => void;
-  gameOver: (finalScore: number, coins: number) => void;
+  /**
+   * Bank a finished run: screen state, records, lifetime stats and daily
+   * mission progress, all in a single `set`.
+   *
+   * Nothing else writes to this store during a run, and that is deliberate.
+   * zustand's `persist` writes to AsyncStorage on EVERY `set` — `partialize`
+   * chooses *what* is written, not *whether* a write happens — so the old
+   * per-coin/per-score setters were costing ~10-28 disk writes a second, plus a
+   * React commit each (which stalls Reanimated). The live values live in the
+   * engine's shared values instead; they arrive here once, at death.
+   */
+  gameOver: (stats: RunStats) => void;
   goToMenu: () => void;
-  setScore: (score: number) => void;
-  setRunCoins: (coins: number) => void;
-  /** Report the current combo; updates run-max and persisted best. */
-  setRunCombo: (combo: number) => void;
-
-  /** Count a power-up pickup (lifetime stat). */
-  incPowerupsUsed: () => void;
-  /** Count a near-miss (lifetime stat). */
-  incNearMisses: () => void;
 
   // ---- Shop ---------------------------------------------------------------
   openShop: () => void;
@@ -85,8 +114,6 @@ interface GameStore {
   // ---- Daily missions -----------------------------------------------------
   /** Regenerate today's missions if the calendar day has rolled over. */
   ensureDailyMissions: () => void;
-  /** Fold a finished run into today's mission progress. */
-  recordRun: (finalScore: number, coins: number) => void;
   /** Claim a completed daily mission; returns the coin reward (0 if ineligible). */
   claimMission: (id: string) => number;
 
@@ -127,34 +154,49 @@ export const useGameStore = create<GameStore>()(
 
       startGame: () => set({ gameState: 'playing', score: 0, level: 1, runCoins: 0, runMaxCombo: 0 }),
 
-      gameOver: (finalScore, coins) =>
-        set((s) => ({
+      gameOver: (stats) => {
+        // May roll today's missions over — at most once per calendar day.
+        get().ensureDailyMissions();
+        const s = get();
+        const level = levelForScore(stats.score);
+
+        // Fold the run into today's mission progress (was `recordRun`, merged
+        // here so death costs one `set` — and therefore one disk write — total).
+        const runValues = {
+          runScore: stats.score,
+          runLevel: level,
+          runCombo: stats.maxCombo,
+          runCoins: stats.coins,
+          runsToday: 1,
+        } as const;
+        const dailyProgress = { ...s.dailyProgress };
+        for (const id of s.dailyMissionIds) {
+          const t = MISSION_BY_ID[id];
+          if (!t) continue;
+          const v = runValues[t.metric];
+          dailyProgress[id] =
+            t.kind === 'best' ? Math.max(dailyProgress[id] ?? 0, v) : (dailyProgress[id] ?? 0) + v;
+        }
+
+        set({
           gameState: 'gameover',
-          score: finalScore,
-          level: levelForScore(finalScore),
-          runCoins: coins,
-          highScore: Math.max(finalScore, s.highScore),
-          bestLevel: Math.max(levelForScore(finalScore), s.bestLevel),
+          score: stats.score,
+          level,
+          runCoins: stats.coins,
+          runMaxCombo: stats.maxCombo,
+          highScore: Math.max(stats.score, s.highScore),
+          bestLevel: Math.max(level, s.bestLevel),
+          bestCombo: Math.max(stats.maxCombo, s.bestCombo),
           runsPlayed: s.runsPlayed + 1,
-          totalCoins: s.totalCoins + coins,
-          lifetimeCoins: s.lifetimeCoins + coins,
-        })),
+          totalCoins: s.totalCoins + stats.coins,
+          lifetimeCoins: s.lifetimeCoins + stats.coins,
+          totalNearMisses: s.totalNearMisses + stats.nearMisses,
+          powerupsUsed: s.powerupsUsed + stats.powerupsUsed,
+          dailyProgress,
+        });
+      },
 
       goToMenu: () => set({ gameState: 'menu', score: 0, level: 1 }),
-
-      setScore: (score) => set({ score, level: levelForScore(score) }),
-
-      setRunCoins: (coins) => set({ runCoins: coins }),
-
-      setRunCombo: (combo) =>
-        set((s) => ({
-          runMaxCombo: Math.max(combo, s.runMaxCombo),
-          bestCombo: Math.max(combo, s.bestCombo),
-        })),
-
-      incPowerupsUsed: () => set((s) => ({ powerupsUsed: s.powerupsUsed + 1 })),
-
-      incNearMisses: () => set((s) => ({ totalNearMisses: s.totalNearMisses + 1 })),
 
       openShop: () => set({ gameState: 'shop' }),
 
@@ -242,26 +284,6 @@ export const useGameStore = create<GameStore>()(
         });
       },
 
-      recordRun: (finalScore, coins) => {
-        get().ensureDailyMissions();
-        const s = get();
-        const runValues = {
-          runScore: finalScore,
-          runLevel: levelForScore(finalScore),
-          runCombo: s.runMaxCombo,
-          runCoins: coins,
-          runsToday: 1,
-        } as const;
-        const progress = { ...s.dailyProgress };
-        for (const id of s.dailyMissionIds) {
-          const t = MISSION_BY_ID[id];
-          if (!t) continue;
-          const v = runValues[t.metric];
-          progress[id] = t.kind === 'best' ? Math.max(progress[id] ?? 0, v) : (progress[id] ?? 0) + v;
-        }
-        set({ dailyProgress: progress });
-      },
-
       claimMission: (id) => {
         const s = get();
         const t = MISSION_BY_ID[id];
@@ -281,7 +303,7 @@ export const useGameStore = create<GameStore>()(
     }),
     {
       name: 'georush-store',
-      storage: createJSONStorage(() => AsyncStorage),
+      storage: createJSONStorage(() => dedupedStorage),
       // Everything that should survive across launches (never the live session).
       partialize: (s) => ({
         highScore: s.highScore,

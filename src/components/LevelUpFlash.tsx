@@ -1,48 +1,51 @@
-import React, { useEffect, useRef } from 'react';
-import { Text, StyleSheet } from 'react-native';
+import React from 'react';
+import { StyleSheet } from 'react-native';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
+  useAnimatedReaction,
   withTiming,
   withSequence,
   withDelay,
+  type SharedValue,
 } from 'react-native-reanimated';
 
-import { useGameStore } from '../store/gameStore';
+import { AnimatedNumber } from './AnimatedNumber';
 import { COLORS, TYPO } from '../constants/theme';
+
+interface LevelUpFlashProps {
+  level: SharedValue<number>;
+}
 
 /**
  * Briefly flashes "LEVEL N" in the centre of the screen whenever the player
  * advances a level. Non-interactive overlay — never blocks taps/jumps.
+ * Watches the engine's shared value, so a level gain costs no React render.
  */
-export function LevelUpFlash(): React.ReactElement {
-  const level = useGameStore((s) => s.level);
-  const previousLevel = useRef(level);
+export function LevelUpFlash({ level }: LevelUpFlashProps): React.ReactElement {
   const opacity = useSharedValue(0);
   const scale = useSharedValue(0.8);
 
-  useEffect(() => {
-    if (level > previousLevel.current && level > 1) {
+  useAnimatedReaction(
+    () => level.value,
+    (current, previous) => {
+      if (previous === null || current <= previous || current <= 1) return;
       opacity.value = withSequence(
         withTiming(1, { duration: 160 }),
         withDelay(450, withTiming(0, { duration: 420 })),
       );
-      scale.value = withSequence(
-        withTiming(1.15, { duration: 200 }),
-        withTiming(1, { duration: 220 }),
-      );
-    }
-    previousLevel.current = level;
-  }, [level, opacity, scale]);
+      scale.value = withSequence(withTiming(1.15, { duration: 200 }), withTiming(1, { duration: 220 }));
+    },
+  );
 
-  const animatedStyle = useAnimatedStyle(() => ({
-    opacity: opacity.value,
-    transform: [{ scale: scale.value }],
-  }));
+  const animatedStyle = useAnimatedStyle(() => {
+    if (opacity.value <= 0) return { opacity: 0 };
+    return { opacity: opacity.value, transform: [{ scale: scale.value }] };
+  });
 
   return (
     <Animated.View pointerEvents="none" style={[styles.wrap, animatedStyle]}>
-      <Text style={styles.text}>{`LEVEL ${level}`}</Text>
+      <AnimatedNumber value={level} prefix="LEVEL " style={styles.text} />
     </Animated.View>
   );
 }
@@ -60,6 +63,7 @@ const styles = StyleSheet.create({
     fontSize: TYPO.title,
     fontWeight: '900',
     letterSpacing: 6,
+    textAlign: 'center',
     textShadowColor: COLORS.accent,
     textShadowOffset: { width: 0, height: 0 },
     textShadowRadius: 16,

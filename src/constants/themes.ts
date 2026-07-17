@@ -31,7 +31,13 @@ export const THEMES: WorldTheme[] = [
 /** Levels per theme zone. */
 export const THEME_ZONE_SIZE = 4;
 
-/** Theme index for a given level (cycles through THEMES). */
+/** How many themes exist. A plain number so the worklet below captures it
+ *  instead of serialising the whole THEMES table into every worklet closure. */
+export const THEME_COUNT = THEMES.length;
+
+/** Theme index for a given level (cycles through THEMES).
+ *  Runs on the UI thread too — the zone watcher reads it from a shared value. */
 export function themeForLevel(level: number): number {
-  return Math.floor((level - 1) / THEME_ZONE_SIZE) % THEMES.length;
+  'worklet';
+  return Math.floor((level - 1) / THEME_ZONE_SIZE) % THEME_COUNT;
 }

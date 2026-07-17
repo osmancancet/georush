@@ -1,16 +1,17 @@
 import React from 'react';
-import { Text, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
+import type { SharedValue } from 'react-native-reanimated';
 
-import { useGameStore } from '../store/gameStore';
+import { AnimatedNumber } from './AnimatedNumber';
 import { COLORS, TYPO } from '../constants/theme';
 
-/**
- * Small "LEVEL N" indicator under the score during gameplay. Subscribes only to
- * the `level` slice so it re-renders solely when the level actually changes.
- */
-export function LiveLevel(): React.ReactElement {
-  const level = useGameStore((s) => s.level);
-  return <Text style={styles.level}>{`LEVEL ${level}`}</Text>;
+interface LiveLevelProps {
+  level: SharedValue<number>;
+}
+
+/** Small "LEVEL N" indicator under the score, driven straight from the engine. */
+export function LiveLevel({ level }: LiveLevelProps): React.ReactElement {
+  return <AnimatedNumber value={level} prefix="LEVEL " style={styles.level} />;
 }
 
 const styles = StyleSheet.create({

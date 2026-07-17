@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Pressable, StyleSheet, useWindowDimensions } from 'react-native';
-import Animated, { useAnimatedStyle } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useAnimatedReaction, runOnJS } from 'react-native-reanimated';
 
 import { GAME_CONFIG } from '../constants/config';
 import { POWERUP_CONFIG } from '../constants/powerups';
@@ -12,7 +12,7 @@ import { useGameStore } from '../store/gameStore';
 import { useGameEngine } from '../game/useGameEngine';
 import { haptics } from '../utils/haptics';
 import { sound } from '../utils/sound';
-import type { GameLayout } from '../game/types';
+import type { GameLayout, RunStats } from '../game/types';
 
 import { ParallaxBackground } from '../components/ParallaxBackground';
 import { Ground } from '../components/Ground';
@@ -44,8 +44,10 @@ export function GameScreen(): React.ReactElement {
   const { width, height } = useWindowDimensions();
   const selectedSkinId = useGameStore((s) => s.selectedSkinId);
   const skin = useMemo(() => getSkin(selectedSkinId), [selectedSkinId]);
-  // Re-renders only when the zone (not the level) changes.
-  const themeIndex = useGameStore((s) => themeForLevel(s.level));
+  // The zone is the one thing during a run that genuinely needs React: it feeds
+  // the root background colour and ZoneFlash's props. Driven off the engine's
+  // level below, it commits about once every 7 seconds instead of 10x/second.
+  const [themeIndex, setThemeIndex] = useState(0);
   const theme = THEMES[themeIndex];
   // Upgrade-derived power-up tuning, stable for the whole run.
   const upgrades = useGameStore((s) => s.upgrades);
@@ -65,25 +67,17 @@ export function GameScreen(): React.ReactElement {
   // Guard so the death transition fires exactly once.
   const deathTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Tracks the level we last played a "level up" cue for (reset each run).
-  const levelRef = useRef(1);
-  const handleScore = useCallback((score: number) => {
-    const store = useGameStore.getState();
-    store.setScore(score);
-    if (store.level > levelRef.current) {
-      levelRef.current = store.level;
-      sound.play('levelup');
-    }
-  }, []);
-
-  const handleCoin = useCallback((coins: number) => {
-    useGameStore.getState().setRunCoins(coins);
+  // Every handler below is sound + haptics ONLY. Nothing here may touch the
+  // store: a `set` during a run means a disk write (zustand persist writes on
+  // every set) and a React commit (which makes Reanimated clone the shadow tree
+  // and pause its own commits). All live values live in the engine's shared
+  // values; progress is banked once, in handleDeath.
+  const handleCoin = useCallback(() => {
     haptics.light();
     sound.play('coin');
   }, []);
 
   const handlePowerUp = useCallback((_type: number) => {
-    useGameStore.getState().incPowerupsUsed();
     haptics.success();
     sound.play('powerup');
   }, []);
@@ -93,51 +87,46 @@ export function GameScreen(): React.ReactElement {
     sound.play('shield');
   }, []);
 
-  // Combo HUD state (updated only on near-miss / reset, never per frame).
-  const [combo, setCombo] = useState(0);
-  const [comboBonus, setComboBonus] = useState(0);
-  const [comboTick, setComboTick] = useState(0);
-
-  const handleNearMiss = useCallback((nextCombo: number, bonus: number) => {
-    setCombo(nextCombo);
-    setComboBonus(bonus);
-    setComboTick((t) => t + 1);
-    const store = useGameStore.getState();
-    store.setRunCombo(nextCombo);
-    store.incNearMisses();
+  const handleNearMiss = useCallback(() => {
     haptics.medium();
     sound.play('combo');
   }, []);
 
-  const handleComboReset = useCallback(() => {
-    setCombo(0);
+  const handleLevelUp = useCallback(() => {
+    sound.play('levelup');
   }, []);
 
-  const handleDeath = useCallback((finalScore: number, coins: number) => {
+  const handleDeath = useCallback((stats: RunStats) => {
     haptics.heavy();
     sound.play('death');
     if (deathTimer.current) return;
     deathTimer.current = setTimeout(() => {
-      const store = useGameStore.getState();
-      store.gameOver(finalScore, coins);
-      store.recordRun(finalScore, coins);
+      useGameStore.getState().gameOver(stats);
     }, DEATH_TRANSITION_MS);
   }, []);
 
   const engine = useGameEngine({
     layout,
     powerConfig,
-    onScore: handleScore,
     onCoin: handleCoin,
     onPowerUp: handlePowerUp,
     onShieldBreak: handleShieldBreak,
     onNearMiss: handleNearMiss,
-    onComboReset: handleComboReset,
+    onLevelUp: handleLevelUp,
     onDeath: handleDeath,
   });
 
+  // Zone changes are rare, so this is the only React commit left in a run.
+  useAnimatedReaction(
+    () => themeForLevel(engine.level.value),
+    (current, previous) => {
+      if (previous === null || current === previous) return;
+      runOnJS(setThemeIndex)(current);
+    },
+  );
+
   useEffect(() => {
-    levelRef.current = 1;
+    setThemeIndex(0);
     engine.start();
     return () => {
       engine.stop();
@@ -219,16 +208,16 @@ export function GameScreen(): React.ReactElement {
 
       <ZoneFlash themeIndex={themeIndex} name={theme.name} accent={theme.accent} />
       <SlowMoOverlay slowmoTimer={engine.slowmoTimer} />
-      <LiveScore />
-      <LiveLevel />
-      <CoinHud coinPulse={engine.coinPulse} />
-      <ComboHud combo={combo} bonus={comboBonus} tick={comboTick} />
+      <LiveScore score={engine.score} />
+      <LiveLevel level={engine.level} />
+      <CoinHud runCoins={engine.runCoins} coinPulse={engine.coinPulse} />
+      <ComboHud combo={engine.combo} bonus={engine.comboBonus} tick={engine.comboTick} />
       <PowerUpHud
         shieldActive={engine.shieldActive}
         magnetTimer={engine.magnetTimer}
         slowmoTimer={engine.slowmoTimer}
       />
-      <LevelUpFlash />
+      <LevelUpFlash level={engine.level} />
       <DeathOverlay flashOpacity={engine.flashOpacity} />
     </Pressable>
   );

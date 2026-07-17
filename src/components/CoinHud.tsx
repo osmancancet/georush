@@ -1,26 +1,29 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 
-import { useGameStore } from '../store/gameStore';
+import { AnimatedNumber } from './AnimatedNumber';
 import { TYPO } from '../constants/theme';
 
 const COIN_GOLD = '#FFD740';
 
 interface CoinHudProps {
+  /** Live coin count for this run, read on the UI thread. */
+  runCoins: SharedValue<number>;
   /** Pulses 0→1→0 on each pickup for a little bump. */
   coinPulse: SharedValue<number>;
 }
 
 /** Live in-run coin counter, top-left, that bumps when a coin is grabbed. */
-export function CoinHud({ coinPulse }: CoinHudProps): React.ReactElement {
-  const runCoins = useGameStore((s) => s.runCoins);
+export function CoinHud({ runCoins, coinPulse }: CoinHudProps): React.ReactElement {
   const style = useAnimatedStyle(() => ({ transform: [{ scale: 1 + coinPulse.value * 0.35 }] }));
 
   return (
-    <Animated.View style={[styles.wrap, style]}>
+    // pointerEvents none on the wrapper as well as the number: the whole screen
+    // is a Pressable that jumps on touch, and nothing in the HUD may swallow it.
+    <Animated.View pointerEvents="none" style={[styles.wrap, style]}>
       <View style={styles.coin} />
-      <Text style={styles.count}>{runCoins}</Text>
+      <AnimatedNumber value={runCoins} style={styles.count} />
     </Animated.View>
   );
 }

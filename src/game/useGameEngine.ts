@@ -10,10 +10,10 @@ import {
   type FrameInfo,
 } from 'react-native-reanimated';
 
-import { GAME_CONFIG, MAX_FRAME_DT, OBSTACLE_SHAPE, SCORE_SYNC_INTERVAL, COMBO_CONFIG } from '../constants/config';
+import { GAME_CONFIG, MAX_FRAME_DT, OBSTACLE_SHAPE, COMBO_CONFIG } from '../constants/config';
 import { POWERUP, POWERUP_CONFIG, POWERUP_COUNT } from '../constants/powerups';
 import type { PowerConfig } from '../constants/upgrades';
-import type { GameLayout, ObstacleData, CoinData, PowerUpData } from './types';
+import type { GameLayout, ObstacleData, CoinData, PowerUpData, RunStats } from './types';
 
 /** Player motion-trail tuning. */
 export const TRAIL_LENGTH = 6;
@@ -36,6 +36,17 @@ export interface GameEngine {
   slowmoTimer: SharedValue<number>;
   /** Current near-miss combo count (0 when inactive). */
   combo: SharedValue<number>;
+  /** Live run score. Read by the HUD on the UI thread — never mirrored into
+   *  React state, because a commit per update is what caused the stutter. */
+  score: SharedValue<number>;
+  /** Live coin count for this run. */
+  runCoins: SharedValue<number>;
+  /** Current level, derived from score. */
+  level: SharedValue<number>;
+  /** Coins awarded by the most recent near-miss. */
+  comboBonus: SharedValue<number>;
+  /** Increments on every near-miss so the HUD can replay its pop animation. */
+  comboTick: SharedValue<number>;
   jump: () => void;
   start: () => void;
   stop: () => void;
@@ -45,17 +56,20 @@ interface GameEngineOptions {
   layout: GameLayout;
   /** Upgrade-derived power-up tuning (stable per run). */
   powerConfig: PowerConfig;
-  onScore: (score: number) => void;
-  onCoin: (coins: number) => void;
+  /** Fired on coin pickup — for sound/haptics only. The count itself is read
+   *  from the `runCoins` shared value, so this must never touch the store. */
+  onCoin: () => void;
   /** Fired on power-up pickup with its numeric type (JS thread). */
   onPowerUp: (type: number) => void;
   /** Fired when a shield absorbs a hit instead of dying (JS thread). */
   onShieldBreak: () => void;
-  /** Fired on a near-miss with the new combo count + bonus coins (JS thread). */
-  onNearMiss: (combo: number, bonus: number) => void;
-  /** Fired when a combo expires (JS thread). */
-  onComboReset: () => void;
-  onDeath: (finalScore: number, coins: number) => void;
+  /** Fired on a near-miss (JS thread) — for sound/haptics only. */
+  onNearMiss: () => void;
+  /** Fired once per level gain (JS thread) — for the level-up cue. */
+  onLevelUp: () => void;
+  /** The single JS crossing that matters: everything the run needs to persist,
+   *  delivered once, at death. */
+  onDeath: (stats: RunStats) => void;
 }
 
 function createObstaclePool(width: number): ObstacleData[] {
@@ -97,12 +111,11 @@ function createPowerUpPool(width: number): PowerUpData[] {
 export function useGameEngine({
   layout,
   powerConfig,
-  onScore,
   onCoin,
   onPowerUp,
   onShieldBreak,
   onNearMiss,
-  onComboReset,
+  onLevelUp,
   onDeath,
 }: GameEngineOptions): GameEngine {
   const { width, groundY, playerLeft, playerSize } = layout;
@@ -129,7 +142,6 @@ export function useGameEngine({
   /** Elevation to give the next obstacle that spawns (0 = ground, >0 = flying). */
   const nextElev = useSharedValue(0);
   const running = useSharedValue(false);
-  const frameTick = useSharedValue(0);
   const trailTick = useSharedValue(0);
 
   const shakeX = useSharedValue(0);
@@ -140,6 +152,13 @@ export function useGameEngine({
   const slowmoTimer = useSharedValue(0);
   const combo = useSharedValue(0);
   const comboTimer = useSharedValue(0);
+  const level = useSharedValue(1);
+  const comboBonus = useSharedValue(0);
+  const comboTick = useSharedValue(0);
+  // Run aggregates, banked into the store once at death instead of on every event.
+  const maxCombo = useSharedValue(0);
+  const nearMissCount = useSharedValue(0);
+  const powerupsUsedCount = useSharedValue(0);
 
   // Memoized so its identity is stable across renders. Without this the worklets
   // plugin builds a fresh closure on every render, useFrameCallback's
@@ -189,15 +208,22 @@ export function useGameEngine({
     }
 
     // --- Level-driven difficulty ---------------------------------------------
-    const level = Math.min(
+    const currentLevel = Math.min(
       Math.floor(score.value / GAME_CONFIG.SCORE_PER_LEVEL) + 1,
       GAME_CONFIG.MAX_LEVEL,
     );
-    const tighten = (level - 1) * GAME_CONFIG.GAP_TIGHTEN_PER_LEVEL;
+    // Only write on an actual change: the HUD and the zone/theme watcher react
+    // to this shared value, and a level gain is also the level-up cue's trigger.
+    if (currentLevel !== level.value) {
+      const gained = currentLevel > level.value;
+      level.value = currentLevel;
+      if (gained) runOnJS(onLevelUp)();
+    }
+    const tighten = (currentLevel - 1) * GAME_CONFIG.GAP_TIGHTEN_PER_LEVEL;
     const minGap = Math.max(GAME_CONFIG.SPAWN_MIN_GAP - tighten, GAME_CONFIG.MIN_GAP_FLOOR);
     const maxGap = Math.max(GAME_CONFIG.SPAWN_MAX_GAP - tighten, minGap + GAME_CONFIG.GAP_SPREAD);
     const maxSize = Math.min(
-      GAME_CONFIG.OBSTACLE_MAX_SIZE + (level - 1) * GAME_CONFIG.SIZE_GROWTH_PER_LEVEL,
+      GAME_CONFIG.OBSTACLE_MAX_SIZE + (currentLevel - 1) * GAME_CONFIG.SIZE_GROWTH_PER_LEVEL,
       GAME_CONFIG.OBSTACLE_SIZE_CEILING,
     );
 
@@ -315,7 +341,8 @@ export function useGameEngine({
     }
     if (collected) {
       coinPulse.value = withSequence(withTiming(1, { duration: 90 }), withTiming(0, { duration: 220 }));
-      runOnJS(onCoin)(runCoins.value);
+      // Sound/haptics only — the HUD reads runCoins straight off this thread.
+      runOnJS(onCoin)();
     }
 
     // --- Collect power-ups ---------------------------------------------------
@@ -331,6 +358,7 @@ export function useGameEngine({
         if (p.type === POWERUP.SHIELD) shieldActive.value = powerConfig.shieldCharges;
         else if (p.type === POWERUP.MAGNET) magnetTimer.value = powerConfig.magnetSeconds;
         else if (p.type === POWERUP.SLOWMO) slowmoTimer.value = powerConfig.slowmoSeconds;
+        powerupsUsedCount.value += 1; // banked into the store at death
         runOnJS(onPowerUp)(p.type);
       }
     }
@@ -360,8 +388,8 @@ export function useGameEngine({
       if (comboTimer.value <= 0) {
         comboTimer.value = 0;
         if (combo.value > 0) {
+          // The HUD watches `combo` directly, so an expiry needs no JS crossing.
           combo.value = 0;
-          runOnJS(onComboReset)();
         }
       }
     }
@@ -379,8 +407,11 @@ export function useGameEngine({
           comboTimer.value = COMBO_CONFIG.WINDOW;
           const bonus = combo.value < COMBO_CONFIG.COIN_CAP ? combo.value : COMBO_CONFIG.COIN_CAP;
           runCoins.value += bonus;
-          runOnJS(onCoin)(runCoins.value);
-          runOnJS(onNearMiss)(combo.value, bonus);
+          comboBonus.value = bonus;
+          comboTick.value += 1; // drives the HUD pop, no React state involved
+          if (combo.value > maxCombo.value) maxCombo.value = combo.value;
+          nearMissCount.value += 1;
+          runOnJS(onNearMiss)();
         }
       }
     }
@@ -417,18 +448,20 @@ export function useGameEngine({
         withTiming(0, { duration: 45 }),
       );
       flashOpacity.value = withSequence(withTiming(0.5, { duration: 60 }), withTiming(0, { duration: 400 }));
-      runOnJS(onDeath)(Math.floor(score.value), runCoins.value);
+      // The one crossing that persists anything: everything this run earned,
+      // handed over once. No store writes happen anywhere else during a run.
+      runOnJS(onDeath)({
+        score: Math.floor(score.value),
+        coins: runCoins.value,
+        maxCombo: maxCombo.value,
+        nearMisses: nearMissCount.value,
+        powerupsUsed: powerupsUsedCount.value,
+      });
       return;
-    }
-
-    frameTick.value += 1;
-    if (frameTick.value >= SCORE_SYNC_INTERVAL) {
-      frameTick.value = 0;
-      runOnJS(onScore)(Math.floor(score.value));
     }
     // Shared values are stable refs, so only the layout/config/callback props
     // below can legitimately change the loop's behaviour.
-  }, [width, groundY, playerLeft, playerSize, powerConfig, onScore, onCoin, onPowerUp, onShieldBreak, onNearMiss, onComboReset, onDeath]);
+  }, [width, groundY, playerLeft, playerSize, powerConfig, onCoin, onPowerUp, onShieldBreak, onNearMiss, onLevelUp, onDeath]);
 
   const frame = useFrameCallback(frameCallback, false);
 
@@ -455,7 +488,12 @@ export function useGameEngine({
       distanceToNextSpawn.value = GAME_CONFIG.SPAWN_INITIAL_GAP;
       distanceToNextCoin.value = GAME_CONFIG.COIN_MIN_GAP;
       distanceToNextPowerUp.value = POWERUP_CONFIG.INITIAL_GAP * powerConfig.powerupGapScale;
-      frameTick.value = 0;
+      level.value = 1;
+      comboBonus.value = 0;
+      comboTick.value = 0;
+      maxCombo.value = 0;
+      nearMissCount.value = 0;
+      powerupsUsedCount.value = 0;
       trailTick.value = 0;
       shakeX.value = 0;
       flashOpacity.value = 0;
@@ -505,7 +543,12 @@ export function useGameEngine({
     distanceToNextSpawn,
     distanceToNextCoin,
     distanceToNextPowerUp,
-    frameTick,
+    level,
+    comboBonus,
+    comboTick,
+    maxCombo,
+    nearMissCount,
+    powerupsUsedCount,
     trailTick,
     shakeX,
     flashOpacity,
@@ -547,6 +590,11 @@ export function useGameEngine({
       magnetTimer,
       slowmoTimer,
       combo,
+      score,
+      runCoins,
+      level,
+      comboBonus,
+      comboTick,
       jump,
       start,
       stop,
@@ -564,6 +612,11 @@ export function useGameEngine({
       magnetTimer,
       slowmoTimer,
       combo,
+      score,
+      runCoins,
+      level,
+      comboBonus,
+      comboTick,
       jump,
       start,
       stop,

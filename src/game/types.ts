@@ -49,6 +49,20 @@ export interface PowerUpData {
   active: boolean;
 }
 
+/**
+ * Everything a finished run contributes to persisted progress, handed to the
+ * store in one go at death. The engine accumulates these on the UI thread so
+ * that a run never has to touch the store (and therefore never writes to disk
+ * or forces a React commit) while it is in progress.
+ */
+export interface RunStats {
+  score: number;
+  coins: number;
+  maxCombo: number;
+  nearMisses: number;
+  powerupsUsed: number;
+}
+
 /** Geometry the game loop and renderers share for a given device. */
 export interface GameLayout {
   /** Full screen width, px. */

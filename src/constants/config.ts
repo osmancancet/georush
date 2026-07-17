@@ -137,5 +137,3 @@ export const OBSTACLE_SHAPE = {
 /** Max physics delta-time per frame, in seconds (guards against hitches). */
 export const MAX_FRAME_DT = 0.05;
 
-/** Push the live score into the store every N frames (~10 Hz at 60 fps). */
-export const SCORE_SYNC_INTERVAL = 6;

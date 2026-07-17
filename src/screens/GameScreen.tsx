@@ -12,6 +12,7 @@ import { useGameStore } from '../store/gameStore';
 import { useGameEngine } from '../game/useGameEngine';
 import { haptics } from '../utils/haptics';
 import { sound } from '../utils/sound';
+import { leaderboard } from '../utils/leaderboard';
 import type { GameLayout, RunStats } from '../game/types';
 
 import { ParallaxBackground } from '../components/ParallaxBackground';
@@ -102,6 +103,11 @@ export function GameScreen(): React.ReactElement {
     if (deathTimer.current) return;
     deathTimer.current = setTimeout(() => {
       useGameStore.getState().gameOver(stats);
+      // Fire-and-forget, and deliberately AFTER gameOver: the store write is
+      // what matters, and the leaderboard must never delay or break the death
+      // transition. Best Score means a failed submit costs nothing — the next
+      // launch resubmits highScore anyway.
+      leaderboard.submit(stats.score);
     }, DEATH_TRANSITION_MS);
   }, []);
 

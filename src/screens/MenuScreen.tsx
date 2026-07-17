@@ -9,6 +9,7 @@ import { MISSION_BY_ID } from '../constants/dailyMissions';
 import { todayKey } from '../utils/date';
 import { haptics } from '../utils/haptics';
 import { sound } from '../utils/sound';
+import { leaderboard } from '../utils/leaderboard';
 import { NeonButton } from '../components/NeonButton';
 import { BannerAdSlot } from '../components/BannerAdSlot';
 
@@ -79,6 +80,13 @@ export function MenuScreen(): React.ReactElement {
     openAchievements();
   };
 
+  const onLeaderboard = () => {
+    sound.play('button');
+    // Not awaited: opens Apple's own sheet, and a player who declines Game
+    // Center just sees nothing happen rather than an error.
+    void leaderboard.present();
+  };
+
   const onToggleMute = () => {
     haptics.light();
     toggleMute();
@@ -105,6 +113,11 @@ export function MenuScreen(): React.ReactElement {
               </View>
             ) : null}
           </Pressable>
+          {leaderboard.supported ? (
+            <Pressable onPress={onLeaderboard} style={({ pressed }) => [styles.trophy, pressed && styles.pressed]}>
+              <Text style={styles.trophyIcon}>🏅</Text>
+            </Pressable>
+          ) : null}
           <Pressable onPress={onToggleMute} style={({ pressed }) => [styles.trophy, pressed && styles.pressed]}>
             <Text style={styles.trophyIcon}>{muted ? '🔇' : '🔊'}</Text>
           </Pressable>

@@ -9,6 +9,7 @@ import { COLORS } from './src/constants/theme';
 import { useGameStore } from './src/store/gameStore';
 import { AdManager } from './src/ads/AdManager';
 import { sound } from './src/utils/sound';
+import { leaderboard } from './src/utils/leaderboard';
 import { MenuScreen } from './src/screens/MenuScreen';
 import { GameScreen } from './src/screens/GameScreen';
 import { GameOverScreen } from './src/screens/GameOverScreen';
@@ -22,10 +23,23 @@ import { AchievementsScreen } from './src/screens/AchievementsScreen';
 export default function App(): React.ReactElement {
   const gameState = useGameStore((s) => s.gameState);
   const muted = useGameStore((s) => s.muted);
+  const hasHydrated = useGameStore((s) => s.hasHydrated);
 
   useEffect(() => {
     sound.init();
   }, []);
+
+  // Wait for hydration: highScore isn't real until the persisted store lands.
+  useEffect(() => {
+    if (!hasHydrated) return;
+    (async () => {
+      await leaderboard.init();
+      // Self-heal. The board is "Best Score", so submitting is idempotent —
+      // this one call carries every run played while signed out or offline,
+      // which is why there's no outbox or retry queue anywhere in this app.
+      leaderboard.submit(useGameStore.getState().highScore);
+    })();
+  }, [hasHydrated]);
 
   useEffect(() => {
     sound.setMuted(muted);

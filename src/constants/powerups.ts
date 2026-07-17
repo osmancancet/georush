@@ -10,6 +10,8 @@ export const POWERUP = {
   SHIELD: 0,
   MAGNET: 1,
   SLOWMO: 2,
+  DOUBLE: 3,
+  GHOST: 4,
 } as const;
 
 export interface PowerUpDef {
@@ -24,6 +26,8 @@ export const POWERUP_DEFS: PowerUpDef[] = [
   { color: '#00E5FF', glow: '#00E5FF', symbol: '🛡', label: 'SHIELD' },
   { color: '#FFD740', glow: '#FFD740', symbol: '🧲', label: 'MAGNET' },
   { color: '#A66CFF', glow: '#A66CFF', symbol: '⏱', label: 'SLOW' },
+  { color: '#FF3D8B', glow: '#FF3D8B', symbol: '✦', label: '2X' },
+  { color: '#E8F6FF', glow: '#B8ECFF', symbol: '👻', label: 'GHOST' },
 ];
 
 export const POWERUP_COUNT = POWERUP_DEFS.length;
@@ -49,4 +53,11 @@ export const POWERUP_CONFIG = {
   /** Slow-mo: scales world movement (lower = slower). */
   SLOWMO_SECONDS: 4.5,
   SLOWMO_FACTOR: 0.55,
+
+  /** 2x Score: doubles score gain while active. */
+  DOUBLE_SECONDS: 8,
+  DOUBLE_FACTOR: 2,
+
+  /** Ghost: phase straight through obstacles. Short — it removes all risk. */
+  GHOST_SECONDS: 4,
 } as const;

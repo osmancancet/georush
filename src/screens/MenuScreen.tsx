@@ -53,6 +53,12 @@ export function MenuScreen(): React.ReactElement {
     return m && (dailyProgress[id] ?? 0) >= m.target && !dailyClaimedMissions.includes(id);
   }).length;
   const claimableCount = claimableIds(stats, claimedAchievements).length + dailyClaimable;
+  // Daily missions existed but were buried behind the trophy icon, so players
+  // never discovered them. Surfaced as a labelled card below.
+  const missionsDone = dailyMissionIds.filter((id) => {
+    const m = MISSION_BY_ID[id];
+    return m && (dailyProgress[id] ?? 0) >= m.target;
+  }).length;
 
   const [claimed, setClaimed] = useState<number | null>(null);
   const canClaim = lastDailyClaim !== todayKey();
@@ -139,6 +145,18 @@ export function MenuScreen(): React.ReactElement {
         ) : (
           <Text style={styles.claimedText}>{`Daily claimed · ${dailyStreak}-day streak 🔥`}</Text>
         )}
+
+        <Pressable
+          onPress={onOpenAchievements}
+          style={({ pressed }) => [styles.missions, dailyClaimable > 0 && styles.missionsReady, pressed && styles.pressed]}
+        >
+          <Text style={styles.missionsTitle}>🎯 DAILY MISSIONS</Text>
+          <Text style={[styles.missionsSub, dailyClaimable > 0 && styles.missionsSubReady]}>
+            {dailyClaimable > 0
+              ? `${dailyClaimable} ready to claim — tap!`
+              : `${missionsDone}/${dailyMissionIds.length} done today`}
+          </Text>
+        </Pressable>
 
         <View style={styles.actions}>
           <NeonButton label="Tap to Start" onPress={onStart} />
@@ -236,5 +254,19 @@ const styles = StyleSheet.create({
   dailyTitle: { color: COIN_GOLD, fontSize: TYPO.body, fontWeight: '900', letterSpacing: 2 },
   dailySub: { color: COLORS.textMuted, fontSize: TYPO.label, fontWeight: '600' },
   claimedText: { color: COLORS.textMuted, fontSize: TYPO.label, fontWeight: '700', letterSpacing: 1 },
+  missions: {
+    backgroundColor: COLORS.surface,
+    borderRadius: 16,
+    paddingVertical: SPACING.md,
+    paddingHorizontal: SPACING.xl,
+    alignItems: 'center',
+    gap: 4,
+    borderWidth: 1,
+    borderColor: 'transparent',
+  },
+  missionsReady: { borderColor: COLORS.accent },
+  missionsTitle: { color: COLORS.text, fontSize: TYPO.body, fontWeight: '900', letterSpacing: 2 },
+  missionsSub: { color: COLORS.textMuted, fontSize: TYPO.label, fontWeight: '600' },
+  missionsSubReady: { color: COLORS.accent, fontWeight: '900' },
   actions: { alignItems: 'center', gap: SPACING.md },
 });

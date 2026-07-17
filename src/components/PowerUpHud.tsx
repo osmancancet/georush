@@ -2,12 +2,19 @@ import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 
-import { POWERUP, POWERUP_CONFIG, POWERUP_DEFS } from '../constants/powerups';
+import { POWERUP, POWERUP_DEFS } from '../constants/powerups';
+import type { PowerConfig } from '../constants/upgrades';
 
 interface PowerUpHudProps {
   shieldActive: SharedValue<number>;
   magnetTimer: SharedValue<number>;
   slowmoTimer: SharedValue<number>;
+  doubleTimer: SharedValue<number>;
+  ghostTimer: SharedValue<number>;
+  /** The player's *upgraded* durations. The bar has to drain against the real
+   *  maximum — against the base constants an upgraded magnet sat full for
+   *  seconds before it started moving. */
+  powerConfig: PowerConfig;
 }
 
 const BAR_WIDTH = 52;
@@ -39,7 +46,14 @@ function TimedChip({
 }
 
 /** Top-right stack of currently-active power-ups. */
-export function PowerUpHud({ shieldActive, magnetTimer, slowmoTimer }: PowerUpHudProps): React.ReactElement {
+export function PowerUpHud({
+  shieldActive,
+  magnetTimer,
+  slowmoTimer,
+  doubleTimer,
+  ghostTimer,
+  powerConfig,
+}: PowerUpHudProps): React.ReactElement {
   const shieldStyle = useAnimatedStyle(() => ({ opacity: shieldActive.value > 0 ? 1 : 0 }));
 
   return (
@@ -50,15 +64,27 @@ export function PowerUpHud({ shieldActive, magnetTimer, slowmoTimer }: PowerUpHu
       </Animated.View>
       <TimedChip
         timer={magnetTimer}
-        duration={POWERUP_CONFIG.MAGNET_SECONDS}
+        duration={powerConfig.magnetSeconds}
         symbol={POWERUP_DEFS[POWERUP.MAGNET].symbol}
         color={POWERUP_DEFS[POWERUP.MAGNET].color}
       />
       <TimedChip
         timer={slowmoTimer}
-        duration={POWERUP_CONFIG.SLOWMO_SECONDS}
+        duration={powerConfig.slowmoSeconds}
         symbol={POWERUP_DEFS[POWERUP.SLOWMO].symbol}
         color={POWERUP_DEFS[POWERUP.SLOWMO].color}
+      />
+      <TimedChip
+        timer={doubleTimer}
+        duration={powerConfig.doubleSeconds}
+        symbol={POWERUP_DEFS[POWERUP.DOUBLE].symbol}
+        color={POWERUP_DEFS[POWERUP.DOUBLE].color}
+      />
+      <TimedChip
+        timer={ghostTimer}
+        duration={powerConfig.ghostSeconds}
+        symbol={POWERUP_DEFS[POWERUP.GHOST].symbol}
+        color={POWERUP_DEFS[POWERUP.GHOST].color}
       />
     </View>
   );

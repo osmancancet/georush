@@ -216,6 +216,9 @@ export function GameScreen(): React.ReactElement {
         shieldActive={engine.shieldActive}
         magnetTimer={engine.magnetTimer}
         slowmoTimer={engine.slowmoTimer}
+        doubleTimer={engine.doubleTimer}
+        ghostTimer={engine.ghostTimer}
+        powerConfig={powerConfig}
       />
       <LevelUpFlash level={engine.level} />
       <DeathOverlay flashOpacity={engine.flashOpacity} />

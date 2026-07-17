@@ -6,7 +6,7 @@
  * un-upgraded game plays exactly as before.
  */
 
-export type UpgradeKey = 'magnet' | 'slowmo' | 'shield' | 'luck' | 'fortune' | 'headstart';
+export type UpgradeKey = 'magnet' | 'slowmo' | 'shield' | 'luck' | 'fortune' | 'headstart' | 'double' | 'ghost';
 
 export interface UpgradeDef {
   key: UpgradeKey;
@@ -29,9 +29,11 @@ export function slowmoSeconds(level: number): number {
 export function shieldCharges(level: number): number {
   return 1 + level;
 }
-/** Multiplier on power-up spawn gaps (smaller = more frequent). */
+/** Multiplier on power-up spawn gaps (smaller = more frequent).
+ *  Floored: the raw curve would reach ~0 at high levels and carpet the track
+ *  with orbs, which reads as broken rather than generous. */
 export function powerupGapScale(level: number): number {
-  return 1 - level * 0.12;
+  return Math.max(0.34, 1 - level * 0.11);
 }
 /** Coins gained per pickup (level 0 = 1, i.e. base). */
 export function coinMultiplier(level: number): number {
@@ -41,6 +43,12 @@ export function coinMultiplier(level: number): number {
 export function startShieldCharges(level: number): number {
   return level;
 }
+export function doubleSeconds(level: number): number {
+  return 8 + level * 2;
+}
+export function ghostSeconds(level: number): number {
+  return 4 + level * 1.2;
+}
 
 export const UPGRADE_DEFS: UpgradeDef[] = [
   {
@@ -48,7 +56,7 @@ export const UPGRADE_DEFS: UpgradeDef[] = [
     name: 'Magnet',
     icon: '🧲',
     desc: 'Longer magnet duration',
-    maxLevel: 5,
+    maxLevel: 8,
     baseCost: 70,
     valueLabel: (l) => `${magnetSeconds(l).toFixed(0)}s`,
   },
@@ -57,7 +65,7 @@ export const UPGRADE_DEFS: UpgradeDef[] = [
     name: 'Slow-Mo',
     icon: '⏱',
     desc: 'Longer slow-motion',
-    maxLevel: 5,
+    maxLevel: 7,
     baseCost: 70,
     valueLabel: (l) => `${slowmoSeconds(l).toFixed(1)}s`,
   },
@@ -66,7 +74,7 @@ export const UPGRADE_DEFS: UpgradeDef[] = [
     name: 'Shield',
     icon: '🛡',
     desc: 'Absorbs more hits',
-    maxLevel: 3,
+    maxLevel: 5,
     baseCost: 110,
     valueLabel: (l) => `${shieldCharges(l)} hit${shieldCharges(l) > 1 ? 's' : ''}`,
   },
@@ -75,7 +83,7 @@ export const UPGRADE_DEFS: UpgradeDef[] = [
     name: 'Lucky',
     icon: '🍀',
     desc: 'Power-ups appear more often',
-    maxLevel: 4,
+    maxLevel: 6,
     baseCost: 90,
     valueLabel: (l) => (l === 0 ? 'normal' : `+${Math.round((1 / powerupGapScale(l) - 1) * 100)}%`),
   },
@@ -93,15 +101,42 @@ export const UPGRADE_DEFS: UpgradeDef[] = [
     name: 'Head Start',
     icon: '🚀',
     desc: 'Begin each run with a shield',
-    maxLevel: 2,
+    maxLevel: 3,
     baseCost: 150,
     valueLabel: (l) => (l === 0 ? 'none' : `${startShieldCharges(l)} shield${l > 1 ? 's' : ''}`),
+  },
+  {
+    key: 'double',
+    name: '2x Score',
+    icon: '✦',
+    desc: 'Longer double-score bursts',
+    maxLevel: 6,
+    baseCost: 100,
+    valueLabel: (l) => `${doubleSeconds(l).toFixed(0)}s`,
+  },
+  {
+    key: 'ghost',
+    name: 'Ghost',
+    icon: '👻',
+    desc: 'Phase through obstacles for longer',
+    maxLevel: 5,
+    baseCost: 140,
+    valueLabel: (l) => `${ghostSeconds(l).toFixed(1)}s`,
   },
 ];
 
 export type UpgradeLevels = Record<UpgradeKey, number>;
 
-export const DEFAULT_UPGRADES: UpgradeLevels = { magnet: 0, slowmo: 0, shield: 0, luck: 0, fortune: 0, headstart: 0 };
+export const DEFAULT_UPGRADES: UpgradeLevels = {
+  magnet: 0,
+  slowmo: 0,
+  shield: 0,
+  luck: 0,
+  fortune: 0,
+  headstart: 0,
+  double: 0,
+  ghost: 0,
+};
 
 /** Coin cost for the *next* level (escalating). */
 export function upgradeCost(def: UpgradeDef, level: number): number {
@@ -115,6 +150,8 @@ export interface PowerConfig {
   powerupGapScale: number;
   coinMultiplier: number;
   startShield: number;
+  doubleSeconds: number;
+  ghostSeconds: number;
 }
 
 export function powerConfigFrom(levels: UpgradeLevels): PowerConfig {
@@ -125,5 +162,7 @@ export function powerConfigFrom(levels: UpgradeLevels): PowerConfig {
     powerupGapScale: powerupGapScale(levels.luck),
     coinMultiplier: coinMultiplier(levels.fortune),
     startShield: startShieldCharges(levels.headstart),
+    doubleSeconds: doubleSeconds(levels.double),
+    ghostSeconds: ghostSeconds(levels.ghost),
   };
 }

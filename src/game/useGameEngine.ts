@@ -34,6 +34,10 @@ export interface GameEngine {
   magnetTimer: SharedValue<number>;
   /** Seconds of slow-mo remaining. */
   slowmoTimer: SharedValue<number>;
+  /** Seconds of double-score remaining. */
+  doubleTimer: SharedValue<number>;
+  /** Seconds of ghost (phase through obstacles) remaining. */
+  ghostTimer: SharedValue<number>;
   /** Current near-miss combo count (0 when inactive). */
   combo: SharedValue<number>;
   /** Live run score. Read by the HUD on the UI thread — never mirrored into
@@ -150,6 +154,8 @@ export function useGameEngine({
   const shieldActive = useSharedValue(0);
   const magnetTimer = useSharedValue(0);
   const slowmoTimer = useSharedValue(0);
+  const doubleTimer = useSharedValue(0);
+  const ghostTimer = useSharedValue(0);
   const combo = useSharedValue(0);
   const comboTimer = useSharedValue(0);
   const level = useSharedValue(1);
@@ -173,7 +179,8 @@ export function useGameEngine({
     const dt = rawDt > MAX_FRAME_DT ? MAX_FRAME_DT : rawDt;
 
     // --- Score + difficulty (real time) --------------------------------------
-    score.value += GAME_CONFIG.SCORE_PER_SECOND * dt;
+    const scoreScale = doubleTimer.value > 0 ? POWERUP_CONFIG.DOUBLE_FACTOR : 1;
+    score.value += GAME_CONFIG.SCORE_PER_SECOND * dt * scoreScale;
     const currentSpeed = Math.min(
       GAME_CONFIG.BASE_SPEED + score.value * GAME_CONFIG.SPEED_PER_SCORE,
       GAME_CONFIG.MAX_SPEED,
@@ -183,6 +190,8 @@ export function useGameEngine({
     // --- Power-up timers + slow-mo factor ------------------------------------
     if (magnetTimer.value > 0) magnetTimer.value = Math.max(0, magnetTimer.value - dt);
     if (slowmoTimer.value > 0) slowmoTimer.value = Math.max(0, slowmoTimer.value - dt);
+    if (doubleTimer.value > 0) doubleTimer.value = Math.max(0, doubleTimer.value - dt);
+    if (ghostTimer.value > 0) ghostTimer.value = Math.max(0, ghostTimer.value - dt);
     const slow = slowmoTimer.value > 0 ? POWERUP_CONFIG.SLOWMO_FACTOR : 1;
     const moveStep = currentSpeed * dt * slow; // world movement (slowed by slow-mo)
 
@@ -358,6 +367,8 @@ export function useGameEngine({
         if (p.type === POWERUP.SHIELD) shieldActive.value = powerConfig.shieldCharges;
         else if (p.type === POWERUP.MAGNET) magnetTimer.value = powerConfig.magnetSeconds;
         else if (p.type === POWERUP.SLOWMO) slowmoTimer.value = powerConfig.slowmoSeconds;
+        else if (p.type === POWERUP.DOUBLE) doubleTimer.value = powerConfig.doubleSeconds;
+        else if (p.type === POWERUP.GHOST) ghostTimer.value = powerConfig.ghostSeconds;
         powerupsUsedCount.value += 1; // banked into the store at death
         runOnJS(onPowerUp)(p.type);
       }
@@ -370,7 +381,9 @@ export function useGameEngine({
     const px0 = playerLeft + pad;
     const px1 = playerLeft + playerSize - pad;
     let hitIndex = -1;
-    for (let i = 0; i < pool.length; i += 1) {
+    // Ghost phases straight through: skip the scan entirely rather than resolve
+    // and discard a hit, so near-miss scoring below still runs normally.
+    for (let i = 0; ghostTimer.value <= 0 && i < pool.length; i += 1) {
       const o = pool[i];
       if (!o.active) continue;
       // Vertical band overlap: works for both ground (elev 0) and flying obstacles.
@@ -501,6 +514,8 @@ export function useGameEngine({
       shieldActive.value = powerConfig.startShield; // Head Start upgrade: begin with a shield
       magnetTimer.value = 0;
       slowmoTimer.value = 0;
+      doubleTimer.value = 0;
+      ghostTimer.value = 0;
       combo.value = 0;
       comboTimer.value = 0;
       jumpsUsed.value = 0;
@@ -556,6 +571,8 @@ export function useGameEngine({
     shieldActive,
     magnetTimer,
     slowmoTimer,
+    doubleTimer,
+    ghostTimer,
     combo,
     comboTimer,
     jumpsUsed,
@@ -589,6 +606,8 @@ export function useGameEngine({
       shieldActive,
       magnetTimer,
       slowmoTimer,
+      doubleTimer,
+      ghostTimer,
       combo,
       score,
       runCoins,
@@ -611,6 +630,8 @@ export function useGameEngine({
       shieldActive,
       magnetTimer,
       slowmoTimer,
+      doubleTimer,
+      ghostTimer,
       combo,
       score,
       runCoins,

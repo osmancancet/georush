@@ -10,7 +10,7 @@ const P8 = fs.readFileSync(process.env.EXPO_ASC_API_KEY_PATH, 'utf8');
 
 const LOC_ID = '25a76152-367e-4750-9aef-25356e4961b0'; // appStoreVersionLocalization (tr)
 const DISPLAY_TYPE = 'APP_IPHONE_67'; // 1290x2796
-const DIR = '/Users/osmancancetlenbik/Desktop/GeoRush-store/screenshots/appstore';
+const DIR = '/Users/osmancancetlenbik/Desktop/PROJE-VE-MOCKUPLAR/GeoRush-store/screenshots/appstore';
 const FILES = ['1-gameplay.png', '2-skins.png', '3-missions.png', '4-score.png'];
 
 const b64url = (b) => Buffer.from(b).toString('base64').replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
